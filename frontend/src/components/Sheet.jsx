@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { usePage } from "../hooks/usePage";
-import { compileNotes, compiledPdfUrl, handwritingPngUrl, texSourceUrl } from "../lib/api";
+import { compileNotes, compiledPdfUrl, handwritingPngUrl, sendChange, texSourceUrl } from "../lib/api";
+import { otherPagesUnsent, sendLeftovers } from "../lib/outbox";
 import DuplicatePane from "./DuplicatePane";
 import PerforationSeam from "./PerforationSeam";
 import Toolbar from "./Toolbar";
@@ -11,7 +12,7 @@ const pageId = (number) => `page-${number}`;
 
 /** One page of a notebook: the controls, the original sheet and its typeset duplicate. */
 export default function Sheet({
-  sessionId, pageNumber, pageCount, title, titleError, onLink,
+  sessionId, pageNumber, pageCount, countKnown, title, titleError, onLink,
   pen, onPenChange, showSource, onToggleSource, pullUp, pullDown,
 }) {
   const page = usePage(sessionId, pageId(pageNumber));
@@ -30,6 +31,10 @@ export default function Sheet({
     setCompileError("");
     const strokes = page.strokes;
     try {
+      await sendLeftovers(localStorage, sessionId, pageId(pageNumber), sendChange);
+      if (otherPagesUnsent(localStorage, sessionId, pageId(pageNumber))) {
+        throw new Error("Ink on another page hasn't reached the backend yet, so the PDF would miss it. Try again in a moment.");
+      }
       const pages = Array.from({ length: pageCount }, (_, i) => pageId(i + 1));
       const result = await compileNotes(sessionId, pages, title);
       setCompiled({ result, strokes, pageCount });
@@ -39,7 +44,7 @@ export default function Sheet({
     } finally {
       setCompiling(false);
     }
-  }, [page.strokes, sessionId, pageCount, title]);
+  }, [page.strokes, sessionId, pageNumber, pageCount, title]);
 
   // Downloads are only offered while they match what is on the page.
   const fresh = compiled !== null && compiled.strokes === page.strokes && compiled.pageCount === pageCount;
@@ -54,7 +59,8 @@ export default function Sheet({
   else if (compileError) notice = { tone: "bad", text: compileError };
   else if (result && !result.success) notice = { tone: "bad", text: result.message, log: result.log_tail };
   else if (result && result.message) notice = { tone: "info", text: result.message };
-  else if (connected === false) notice = { tone: "info", text: "Not connected to the backend. Your ink is kept on this device and sent when the link is back." };
+  else if (connected === false && !page.loaded) notice = { tone: "info", text: "Not connected, so ink already saved on this page isn't shown. What you write is kept on this device and sent when Jupiter is back at this address." };
+  else if (connected === false) notice = { tone: "info", text: "Not connected to the backend. Your ink is kept on this device and sent when Jupiter is back at this address." };
 
   return (
     <>
@@ -65,7 +71,7 @@ export default function Sheet({
         canUndo={page.canUndo} onUndo={page.undo}
         canClear={hasInk} onClear={page.clear}
         onRecognize={page.recognizeNow} recognizing={page.recognizing} canRecognize={hasInk}
-        onCompile={handleCompile} compiling={compiling} canCompile={hasInk || pageCount > 1}
+        onCompile={handleCompile} compiling={compiling} canCompile={countKnown && (hasInk || pageCount > 1)}
         showSource={showSource} onToggleSource={onToggleSource}
         handwritingUrl={hasInk && connected ? handwritingPngUrl(sessionId, pageId(pageNumber)) : null}
         texUrl={result?.tex_available ? texSourceUrl(sessionId) : null}
@@ -79,7 +85,7 @@ export default function Sheet({
       )}
       <main className="plies">
         <WritePane strokes={page.strokes} tool={pen.tool} color={pen.color} width={pen.width}
-          onStroke={page.addStroke} onErase={page.eraseStrokes} ready={connected !== null}
+          onStroke={page.addStroke} onErase={page.eraseStrokes} ready={page.loaded}
           pullUp={pullUp} pullDown={pullDown} />
         <PerforationSeam />
         <DuplicatePane recognition={page.recognition} strokes={page.strokes} engine={engine}

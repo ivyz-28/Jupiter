@@ -14,8 +14,8 @@ export default function Notebook({ sessionId, pageNumber }) {
   const [title, setTitle] = useState(DEFAULT_NAME);
   const savedTitle = useRef(title);
   const [titleError, setTitleError] = useState("");
-  const [count, setCount] = useState(1);
-  const pageCount = Math.max(count, pageNumber);
+  const [count, setCount] = useState(null); // null until the backend has said: adding a page then could open one that exists
+  const pageCount = Math.max(count ?? 1, pageNumber);
   const [link, setLink] = useState({ connected: false, engine: null });
   const [pen, setPen] = useState({ tool: "pen", color: "#20242B", width: 2.5 });
   const [showSource, setShowSource] = useState(false);
@@ -26,11 +26,14 @@ export default function Notebook({ sessionId, pageNumber }) {
     getNotebooks()
       .then((notebooks) => {
         const found = notebooks.find(({ id }) => id === sessionId);
-        if (!found) return undefined;
+        if (!found) {
+          setCount((known) => known ?? 1);
+          return undefined;
+        }
         const before = savedTitle.current;
         savedTitle.current = found.name;
         setTitle((shown) => (shown === before ? found.name : shown)); // not while it is being changed here
-        setCount((known) => Math.max(known, found.pages));
+        setCount((known) => Math.max(known ?? 1, found.pages));
         return count > found.pages ? extendNotebook(sessionId, count) : undefined; // pages added while offline
       })
       .catch(() => {});
@@ -69,13 +72,13 @@ export default function Notebook({ sessionId, pageNumber }) {
   return (
     <div className="app">
       <TitleBlock title={title} onTitleChange={setTitle} onTitleDone={saveTitle}
-        pageNumber={pageNumber} pageCount={pageCount} onGoTo={goTo} onAddPage={addPage}
+        pageNumber={pageNumber} pageCount={pageCount} countKnown={count !== null} onGoTo={goTo} onAddPage={addPage}
         connected={link.connected} engine={link.engine} />
-      <Sheet key={`${sessionId}/${pageNumber}`} sessionId={sessionId} pageNumber={pageNumber} pageCount={pageCount}
+      <Sheet key={`${sessionId}/${pageNumber}`} sessionId={sessionId} pageNumber={pageNumber} pageCount={pageCount} countKnown={count !== null}
         title={title.trim() || DEFAULT_NAME} titleError={titleError} onLink={showLink}
         pen={pen} onPenChange={(change) => setPen((old) => ({ ...old, ...change }))}
         showSource={showSource} onToggleSource={() => setShowSource((value) => !value)}
-        pullUp={last ? { label: "to add a page", onTurn: addPage } : { label: `for page ${pageNumber + 1}`, onTurn: () => goTo(pageNumber + 1) }}
+        pullUp={last ? count !== null && { label: "to add a page", onTurn: addPage } : { label: `for page ${pageNumber + 1}`, onTurn: () => goTo(pageNumber + 1) }}
         pullDown={pageNumber > 1 ? { label: `for page ${pageNumber - 1}`, onTurn: () => goTo(pageNumber - 1) } : null} />
     </div>
   );

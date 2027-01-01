@@ -7,12 +7,12 @@
  */
 const PREFIX = "jupiter-unsent/";
 const onlyHere = new Map(); // changes that didn't fit in the storage: lost if this tab is closed
-let counter = 0;
+let last = 0;
 
 /** Keeps the change and returns it with its key (`op`) and whether it was `kept`. */
 export function keep(storage, sessionId, pageId, message) {
-  counter += 1;
-  const order = `${Date.now()}-${String(counter).padStart(6, "0")}-${Math.random().toString(36).slice(2, 6)}`;
+  last = Math.max(last + 1, Date.now()); // in order even if the clock is set back
+  const order = `${last}-${Math.random().toString(36).slice(2, 6)}`;
   const op = `${PREFIX}${sessionId}/${pageId}/${order}`;
   let kept = true;
   try {
@@ -31,22 +31,43 @@ export function forget(storage, op) {
 
 export const anyOnlyHere = () => onlyHere.size > 0;
 
+const CHANGES_PER_REQUEST = 50;
+const pageOf = (op) => op.slice(PREFIX.length, op.lastIndexOf("/")); // "session/page"
+let sending = Promise.resolve();
+
 /**
  * Send what is waiting for pages other than the open one, which sends its own.
- * Stops at the first failure: the rest waits for the next time.
+ * Stops at the first failure: the rest waits for the next time. One run at a
+ * time, so that an erase can't overtake its undo.
  */
-export async function sendLeftovers(storage, openSessionId, openPageId, send) {
-  for (const change of waitingUnder(storage, PREFIX)) {
-    const [, sessionId, pageId] = change.op.split("/");
-    if (sessionId === openSessionId && pageId === openPageId) continue;
-    if (storage.getItem(change.op) === null && !onlyHere.has(change.op)) continue; // its own tab has sent it meanwhile
+export function sendLeftovers(...args) {
+  const run = () => sendAll(...args);
+  sending = sending.then(run, run);
+  return sending;
+}
+
+async function sendAll(storage, openSessionId, openPageId, send) {
+  const changes = waitingUnder(storage, PREFIX).filter((change) => pageOf(change.op) !== `${openSessionId}/${openPageId}`);
+  while (changes.length > 0) {
+    const page = pageOf(changes[0].op);
+    const batch = [changes.shift()];
+    while (batch[0].type === "add" && batch.length < CHANGES_PER_REQUEST
+      && changes[0]?.type === "add" && pageOf(changes[0].op) === page) batch.push(changes.shift());
+    const still = batch.filter(({ op }) => storage.getItem(op) !== null || onlyHere.has(op)); // not sent by its own tab meanwhile
+    if (still.length === 0) continue;
+    const change = still[0].type === "add" ? { type: "add", strokes: still.flatMap(({ strokes }) => strokes) } : still[0];
     try {
-      await send(sessionId, pageId, change);
+      await send(...page.split("/"), change);
     } catch {
       return;
     }
-    forget(storage, change.op);
+    still.forEach(({ op }) => forget(storage, op));
   }
+}
+
+/** Is ink waiting for another page of this notebook? */
+export function otherPagesUnsent(storage, sessionId, openPageId) {
+  return waitingUnder(storage, `${PREFIX}${sessionId}/`).some(({ op }) => pageOf(op) !== `${sessionId}/${openPageId}`);
 }
 
 /** What is still waiting for this page, oldest first. */
@@ -61,13 +82,7 @@ function waitingUnder(storage, start) {
     .sort()
     .map((op) => (onlyHere.has(op)
       ? { ...onlyHere.get(op), op, kept: false }
-      : { ...JSON.parse(storage.getItem(op)), op, kept: true, found: true }));
-}
-
-/** Leaves out changes found here at the start that another tab has sent since: a
- *  late repeat could undo what that tab did next (an erase, then its undo). */
-export function stillUnsent(storage, changes) {
-  return changes.filter((change) => !change.found || storage.getItem(change.op) !== null);
+      : { ...JSON.parse(storage.getItem(op)), op, kept: true }));
 }
 
 /** The saved page with the unsent changes made to it. */

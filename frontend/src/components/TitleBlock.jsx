@@ -1,6 +1,6 @@
 /** A stamped drawing title block in place of an app header. */
 export default function TitleBlock({
-  title, onTitleChange, onTitleDone, pageNumber, pageCount, onGoTo, onAddPage, connected, engine,
+  title, onTitleChange, onTitleDone, pageNumber, pageCount, countKnown, onGoTo, onAddPage, connected, engine,
 }) {
   const today = new Date().toISOString().slice(0, 10);
   return (
@@ -18,9 +18,9 @@ export default function TitleBlock({
       </label>
       <nav className="pages" aria-label="Pages">
         <button type="button" className="btn" aria-label="Previous page" disabled={pageNumber === 1} onClick={() => onGoTo(pageNumber - 1)}>‹</button>
-        <span aria-live="polite">Page {pageNumber} of {pageCount}</span>
+        <span aria-live="polite">Page {pageNumber}{countKnown && ` of ${pageCount}`}</span>
         <button type="button" className="btn" aria-label="Next page" disabled={pageNumber === pageCount} onClick={() => onGoTo(pageNumber + 1)}>›</button>
-        <button type="button" className="btn" onClick={onAddPage}>Add page</button>
+        <button type="button" className="btn" disabled={!countKnown} onClick={onAddPage}>Add page</button>
       </nav>
       <div className="fields">
         <Field label="Date" value={today} />

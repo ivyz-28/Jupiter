@@ -2,11 +2,12 @@ import shutil
 
 import pytest
 
+from app.api.compile import FULL_WIDTH_PX
 from app.models.schemas import BoundingBox, PageDocument, RecognitionResult, Region
 from app.services import compiler
-from app.services.latex_assembly import assemble_document
+from app.services.latex_assembly import PREAMBLE, assemble_document
 
-from .conftest import needs_latex
+from .conftest import REPO_ROOT, needs_latex
 
 
 def page_with(*lines, page_id="page-1"):
@@ -29,6 +30,11 @@ def test_assembled_document_structure():
     assert r"\includegraphics[width=0.40\linewidth]{page-1-fig.png}" in tex
     assert r"\title{Fourier \& friends: 50\%}" in tex and r"\author{I\_Z}" in tex
     assert tex.count(r"\[") == 2                       # the empty line produced nothing
+
+
+def test_the_pdf_has_the_shape_of_a_page():
+    ink = (REPO_ROOT / "frontend" / "src" / "lib" / "ink.js").read_text()
+    assert f"PAGE_WIDTH = {FULL_WIDTH_PX:.0f};" in ink and "a4paper" in PREAMBLE
 
 
 def test_results_are_emitted_in_reading_order_not_list_order():

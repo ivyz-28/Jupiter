@@ -91,7 +91,7 @@ def _insert(db: sqlite3.Connection, session_id: str, page_id: str, strokes: list
     number = re.fullmatch(r"page-(\d{1,4})", page_id)
     db.execute("INSERT INTO notebooks (id, name, pages) VALUES (?, 'Untitled Notes', ?) "
                "ON CONFLICT (id) DO UPDATE SET pages = MAX(pages, excluded.pages)",
-               (session_id, int(number[1]) if number else 1))
+               (session_id, max(int(number[1]), 1) if number else 1))
     db.executemany("INSERT OR REPLACE INTO strokes (session_id, page_id, stroke_id, stroke) VALUES (?, ?, ?, ?)",
                    [(session_id, page_id, s.id, s.model_dump_json()) for s in strokes])
 
@@ -130,9 +130,10 @@ def extend_notebook(notebook_id: str, pages: int) -> None:
 
 
 def get_page(session_id: str, page_id: str) -> PageDocument:
-    """A copy of the page as it is now."""
+    """The page as it is now. Its lists are copies; what is in them is never changed in place."""
     with _lock:
-        return _page(session_id, page_id).document.model_copy(deep=True)
+        page = _page(session_id, page_id).document
+        return page.model_copy(update={"strokes": list(page.strokes), "regions": list(page.regions), "results": list(page.results)})
 
 
 def snapshot(session_id: str, page_id: str) -> tuple[list[Stroke], int]:

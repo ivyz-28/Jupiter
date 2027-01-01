@@ -1,10 +1,12 @@
 """The live WebSocket path, end to end with the scripted recognizer."""
+import sqlite3
 import threading
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services import recognition
+from app.services import recognition, store
 
 from .conftest import FakeRecognizer, as_json, line_of_symbols
 
@@ -85,6 +87,17 @@ def test_a_refused_change_is_not_reported_as_saved():
         ws.send_json({"type": "add", "strokes": [{"id": "x", "points": []}], "op": "1"})
         ws.send_json({"type": "dance", "op": "2"})
         assert [ws.receive_json()["type"] for _ in range(2)] == ["error", "error"]
+
+
+def test_a_failed_save_gets_no_receipt(monkeypatch):
+    def full_disk(*args):
+        raise sqlite3.OperationalError("disk full")
+    with pytest.raises(sqlite3.OperationalError):
+        with client.websocket_connect(URL) as ws:
+            ws.receive_json()
+            monkeypatch.setattr(store, "_insert", full_disk)
+            ws.send_json({"type": "add", "strokes": as_json(line_of_symbols("a", y=40)), "op": "1"})
+            assert ws.receive_json() is None                                   # the link closes instead
 
 
 def test_recognize_now_and_legacy_message_name(clean_state):

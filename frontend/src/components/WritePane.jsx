@@ -81,6 +81,7 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
       observer.disconnect();
       scroll.current = null; // stop gliding
       clearTimeout(holdTimer.current);
+      if (active.current?.stroke) onStroke(active.current.stroke); // the page was turned in the middle of it
     };
   }, []);
 
@@ -130,6 +131,11 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
     if (side) holdTimer.current = setTimeout(() => setPulled({ side, held: true }), PULL_HOLD_MS);
   };
 
+  const endPull = () => {
+    clearTimeout(holdTimer.current);
+    setPulled(null);
+  };
+
   const onPointerDown = (event) => {
     if (event.pointerType === "pen") {
       penSeen.current = true;
@@ -141,7 +147,7 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
       penAt.current = performance.now();
       scroll.current = null; // that touch was the palm
       if (!active.current?.pen) active.current = null; // and so was that one, on the Pencil's first use
-      pull(0);
+      endPull();
     }
     if (event.pointerType === "touch") {
       if (active.current?.pen || performance.now() - penAt.current < PALM_MS) return;
@@ -207,7 +213,7 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
   const finish = (event, keep) => {
     const finger = scroll.current;
     if (finger?.pointerId === event.pointerId) {
-      pull(0);
+      endPull();
       if (pulled?.held && keep) {
         scroll.current = null;
         turnFor(pulled.side).onTurn();

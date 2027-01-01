@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { anyOnlyHere, applyUnsent, forget, keep, sendLeftovers, stillUnsent, unsent } from "./outbox.js";
+import { anyOnlyHere, applyUnsent, forget, keep, otherPagesUnsent, sendLeftovers, unsent } from "./outbox.js";
 
 function fakeStorage(limit = Infinity) {
   const items = new Map();
@@ -57,14 +57,14 @@ test("a leftover its own tab sends meanwhile is not repeated", async () => {
   assert.deepEqual(sent, ["add"]);
 });
 
-test("a change another tab has sent since is not sent again, but this tab's own always are", () => {
+test("changes keep their order when the clock is set back, however the storage lists them", (t) => {
   const storage = fakeStorage();
-  const erase = keep(storage, "s", "page-1", { type: "remove", stroke_ids: ["a"] }); // in the first tab
-  const second = unsent(storage, "s", "page-1");
-  assert.equal(stillUnsent(storage, second).length, 1);
-  forget(storage, erase.op);
-  assert.deepEqual(stillUnsent(storage, second), []);
-  assert.deepEqual(stillUnsent(storage, [erase]), [erase]);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 60_000 });
+  keep(storage, "s", "page-1", { type: "remove", stroke_ids: ["a"] });
+  t.mock.timers.setTime(0);
+  keep(storage, "s", "page-1", { type: "add", strokes: [a] });
+  const backwards = { ...storage, length: storage.length, key: (i) => storage.key(storage.length - 1 - i) };
+  assert.deepEqual(unsent(backwards, "s", "page-1").map((change) => change.type), ["remove", "add"]);
 });
 
 test("a change that doesn't fit in the storage is still there when its page is opened again", () => {
@@ -75,9 +75,21 @@ test("a change that doesn't fit in the storage is still there when its page is o
   assert.ok(anyOnlyHere());
   const waiting = unsent(storage, "s", "page-1");
   assert.deepEqual(waiting.map(({ strokes, kept }) => [strokes[0].id, kept]), [["a", true], ["b", false]]);
-  assert.equal(stillUnsent(storage, waiting).length, 2);
   forget(storage, change.op);
   assert.ok(!anyOnlyHere());
+});
+
+test("leftovers that only this tab holds are sent too, adds together, and an erase after its add", async () => {
+  const storage = fakeStorage(1);
+  keep(storage, "s", "page-2", { type: "add", strokes: [a] });
+  keep(storage, "s", "page-2", { type: "add", strokes: [b] });
+  keep(storage, "s", "page-2", { type: "remove", stroke_ids: ["a"] });
+  keep(storage, "s", "page-3", { type: "add", strokes: [c] });
+  assert.ok(otherPagesUnsent(storage, "s", "page-1"));
+  const sent = [];
+  await sendLeftovers(storage, "s", "page-1", async (_s, page, { strokes, stroke_ids }) => sent.push([page, strokes ?? stroke_ids]));
+  assert.deepEqual(sent, [["page-2", [a, b]], ["page-2", ["a"]], ["page-3", [c]]]);
+  assert.ok(!anyOnlyHere() && !otherPagesUnsent(storage, "s", "page-1"));
 });
 
 test("unsent changes are made to the saved page, never instead of it", () => {

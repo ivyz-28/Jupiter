@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getHealth, getPage, pageSocketUrl, recognizePage, sendChange } from "../lib/api";
-import { anyOnlyHere, applyUnsent, forget, keep, sendLeftovers, stillUnsent, unsent } from "../lib/outbox";
+import { anyOnlyHere, applyUnsent, forget, keep, sendLeftovers, unsent } from "../lib/outbox";
 
 const EMPTY = { regions: [], results: [] };
+const seen = new Map(); // the ink of every page this tab has loaded, to show it again while offline
 const STROKES_PER_MESSAGE = 50; // the backend's WebSocket refuses messages over 16 MB, and a full page can be more
 
 /**
@@ -19,7 +20,9 @@ const STROKES_PER_MESSAGE = 50; // the backend's WebSocket refuses messages over
  * Give the component a `key` made from the ids: ink and undo belong to one page.
  */
 export function usePage(sessionId, pageId) {
-  const [strokes, setStrokes] = useState([]);
+  const key = `${sessionId}/${pageId}`;
+  const [strokes, setStrokes] = useState(() => seen.get(key) ?? []);
+  const [loaded, setLoaded] = useState(() => seen.has(key)); // false: there may be saved ink that isn't shown
   const [recognition, setRecognition] = useState(EMPTY);
   const [connected, setConnected] = useState(null); // null until the first try has worked or failed
   const [engine, setEngine] = useState(null);
@@ -35,8 +38,9 @@ export function usePage(sessionId, pageId) {
 
   const commit = useCallback((next) => {
     strokesRef.current = next;
+    if (seen.has(key)) seen.set(key, next);
     setStrokes(next);
-  }, []);
+  }, [key]);
 
   const send = useCallback((message) => {
     const socket = socketRef.current;
@@ -94,7 +98,8 @@ export function usePage(sessionId, pageId) {
         attempts = 0;
         setConnected(true);
         setError("");
-        setWaiting(stillUnsent(localStorage, waiting.current));
+        // Read again: another tab may have sent some of these, and a late repeat could undo what it did next.
+        setWaiting(unsent(localStorage, sessionId, pageId));
         waiting.current.forEach(send);
         send({ type: "recognize" });
         sendLeftovers(localStorage, sessionId, pageId, sendChange);
@@ -112,7 +117,11 @@ export function usePage(sessionId, pageId) {
     const load = () => getPage(sessionId, pageId).then(
       (page) => {
         if (disposed) return;
-        commit(applyUnsent(page.strokes, waiting.current));
+        setLoaded(true);
+        const ids = (strokes) => strokes.map((stroke) => stroke.id).join();
+        const now = applyUnsent(page.strokes, waiting.current);
+        if (ids(now) !== ids(strokesRef.current)) commit(now); // the same ink keeps its PDF links
+        seen.set(key, strokesRef.current);
         setRecognition({ regions: page.regions, results: page.results });
         connect();
       },
@@ -123,6 +132,7 @@ export function usePage(sessionId, pageId) {
       },
     );
     setWaiting(unsent(localStorage, sessionId, pageId));
+    commit(applyUnsent(strokesRef.current, waiting.current)); // shown even if the backend can't be reached
     load();
 
     return () => {
@@ -130,7 +140,7 @@ export function usePage(sessionId, pageId) {
       clearTimeout(retryTimer);
       if (socket) socket.close();
     };
-  }, [sessionId, pageId, commit, send, setWaiting]);
+  }, [sessionId, pageId, key, commit, send, setWaiting]);
 
   // While the model is still loading, keep asking until it is ready.
   useEffect(() => {
@@ -177,7 +187,7 @@ export function usePage(sessionId, pageId) {
       commit(strokesRef.current.filter((stroke) => !ids.has(stroke.id)));
       submit({ type: "remove", stroke_ids: [...ids] });
     } else {
-      commit([...strokesRef.current, ...entry.removed]);
+      commit(applyUnsent(strokesRef.current, [{ type: "add", strokes: entry.removed }])); // another device may have put some back
       for (let i = 0; i < entry.removed.length; i += STROKES_PER_MESSAGE) {
         submit({ type: "add", strokes: entry.removed.slice(i, i + STROKES_PER_MESSAGE) });
       }
@@ -200,7 +210,7 @@ export function usePage(sessionId, pageId) {
   }, [send, sessionId, pageId]);
 
   return {
-    strokes, recognition, connected, engine, recognizing, error, onlyInTab,
+    strokes, recognition, connected, engine, recognizing, error, onlyInTab, loaded,
     canUndo: undoDepth > 0,
     addStroke, eraseStrokes, clear, undo, recognizeNow,
   };
