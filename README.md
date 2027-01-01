@@ -46,16 +46,21 @@ Jupiter runs on your own computer, and you open it in a browser.
    cd ..
    ```
 
-3. **Add the model.** Jupiter reads handwriting with its own fine-tuned model. It's about 2.2 GB, too
-   big for this repository, and **isn't available to download yet**. If you have a copy, put its folder
-   in `models/`. Without it Jupiter still opens, but every line shows as □.
-   [Where the files go](docs/getting-started.md#2-add-the-model).
+3. **Get the model.** Jupiter reads handwriting with its own model,
+   [jupiter-trocr on Hugging Face](https://huggingface.co/IvyZ/jupiter-trocr). It's a 2.2 GB download,
+   free for non-commercial use.
+
+   ```bash
+   pip install -r backend/requirements.txt
+   hf download IvyZ/jupiter-trocr --local-dir models/jupiter-trocr
+   echo "JUPITER_TROCR_MODEL_NAME=jupiter-trocr" >> backend/.env
+   ```
+
 4. **Install a LaTeX engine**, which makes the PDFs. On a Mac: `brew install tectonic`.
 5. **Start it.**
 
    ```bash
    cd backend
-   pip install -r requirements.txt
    uvicorn app.main:app --host 0.0.0.0 --port 8000
    ```
 
@@ -94,7 +99,7 @@ If you change the page, compile again to get a matching copy.
 |---|---|
 | The iPad can't connect | Check it's on the same Wi-Fi, and allow incoming connections for Python in your Mac's firewall settings. |
 | The printed address ends in `:5173` | The app's pages aren't built. Do install step 2, then start Jupiter again. |
-| Every line is □ | The model didn't load. The reason is shown above the typeset copy. |
+| Every line is □ | The model didn't load. The reason is shown above the typeset copy. If it says *no checkpoint*, do install step 3 again. |
 | *No LaTeX engine was found* | Do install step 4, then press **Compile PDF** again. |
 | *Not connected to the backend* | Jupiter has stopped or the Wi-Fi dropped. Your ink stays on screen, so don't reload the tab. Start Jupiter again and it reconnects. |
 
@@ -122,5 +127,6 @@ maths. The reading and the PDF are done on your own computer.
 
 - Model training: [Math2LaTeX](https://github.com/wz-ml/Math2LaTeX), starting from Microsoft's
   [TrOCR](https://huggingface.co/microsoft/trocr-large-handwritten)
-- Training data: im2latex-100k and CROHME
+- Training data: im2latex-100k and CROHME. CROHME is for non-commercial use only, so the model is
+  shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 - Live preview: [KaTeX](https://katex.org)

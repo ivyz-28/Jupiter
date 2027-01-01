@@ -51,7 +51,9 @@ eight were right. Ordinary decoding got none.
 | ω₀ = 2π/T₀ | `w_{0} = \frac{2 x}{T_{0}}` | structure right, ω and π misread |
 | √(25.6t)/5², √(x+√(28−3))/15, Fourier integral | garbled inside | ✗ |
 
-These results are for the original checkpoint, not the retrained one.
+These results are for the original checkpoint. The one you can download,
+[jupiter-trocr](https://huggingface.co/IvyZ/jupiter-trocr), is the retrained one
+and uses standard decoding.
 
 ## Known mix-ups
 

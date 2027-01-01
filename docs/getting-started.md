@@ -7,7 +7,7 @@
 - Python 3.10 or newer
 - Node 22 or newer
 - A LaTeX engine, for PDFs only
-- A model checkpoint, for real recognition
+- About 2.2 GB of free space for the model
 
 ## 1. Build the frontend
 
@@ -23,16 +23,19 @@ which only looks for it at startup.
 
 ## 2. Add the model
 
-The model is about 2.2 GB, too big for this repository, and isn't available to
-download yet. If you have a copy, put its folder in `models/`:
+The model is [jupiter-trocr on Hugging Face](https://huggingface.co/IvyZ/jupiter-trocr),
+a 2.2 GB download, free for non-commercial use. From the main Jupiter folder:
 
-```
-models/trocr-large-finetuned-math-captions/      config.json, model.safetensors, tokenizer files, ...
+```bash
+pip install -r backend/requirements.txt          # also installs the hf command
+hf download IvyZ/jupiter-trocr --local-dir models/jupiter-trocr
+echo "JUPITER_TROCR_MODEL_NAME=jupiter-trocr" >> backend/.env
 ```
 
-For a folder with another name, set `JUPITER_TROCR_MODEL_NAME` (see
-[Configuration](configuration.md)). Without a checkpoint the app still runs,
-but every line reads as `\square`.
+The last line tells Jupiter which folder in `models/` to use (see
+[Configuration](configuration.md)). Keep every file you downloaded, including
+`decoding.txt`. Without a model the app still runs, but every line reads as
+`\square`.
 
 ## 3. Install a LaTeX engine
 
@@ -44,7 +47,6 @@ engine you can still write, see the preview and download the `.tex`.
 
 ```bash
 cd backend
-pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -56,7 +58,7 @@ Jupiter backend is up.
   This computer:  http://localhost:8000
   iPad (same Wi-Fi):  http://192.168.1.23:8000
   LaTeX engine: tectonic
-Loaded trocr-large-finetuned-math-captions in 6.1s -- device=mps, decoding=skip-one, beams=4
+Loaded jupiter-trocr in 6.1s -- device=mps, decoding=standard, beams=4
 ```
 
 `--host 0.0.0.0` lets other devices on your network open the app. There is no
