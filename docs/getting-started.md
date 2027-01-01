@@ -67,14 +67,7 @@ login, so only run it on a network you trust.
 2. Open the iPad address from the log in Safari.
 3. For a full-screen app, choose *Share → Add to Home Screen*.
 
-## Common problems
-
-| problem | what to do |
-|---|---|
-| The iPad can't connect | Allow incoming connections for Python in the Mac's firewall settings. |
-| The log gives a `:5173` address | `frontend/dist` is missing. Build the frontend, then restart the backend. |
-| Every line is □ | The model didn't load. The reason is shown above the preview and in the log. |
-| *Compile PDF* finds no LaTeX engine | Install one (step 3) and press it again. |
+If something goes wrong, see [the table in the README](../README.md#if-something-goes-wrong).
 
 ## See also
 

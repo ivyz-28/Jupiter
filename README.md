@@ -1,40 +1,126 @@
-# Jupiter
+<p align="center"><img src="frontend/public/favicon.svg" alt="Jupiter app icon: a handwritten stroke on graph paper beside typeset lines on yellow paper" width="128"></p>
 
-Jupiter turns handwritten notes into LaTeX and PDF notes while you write, for
-engineering, physics and maths. Write with an Apple Pencil or a mouse: each
-line is typeset below the page about a second after you stop, and you can
-download the handwriting, the PDF and the `.tex` source.
+<h1 align="center">Jupiter</h1>
 
-## Quick start
+<p align="center"><b>Your handwritten maths, typeset in LaTeX while you write.</b><br>
+For engineering, physics and maths notes. Works with an Apple Pencil or a mouse.</p>
 
-You need Python 3.10+ and Node 22+.
+![Jupiter with handwritten equations and a sketch of a block on a slope on the left, and the typeset copy on the right](docs/screenshots/app.jpg)
 
-```bash
-cd frontend
-npm install
-npm run build          # makes frontend/dist, which the backend serves
+**Contents:** [What it does](#what-it-does) · [Install](#install) · [iPad](#use-it-on-an-ipad) ·
+[Downloads](#downloads) · [Problems?](#if-something-goes-wrong) · [Advanced](#advanced)
 
-cd ../backend
-pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
+## What it does
 
-Open <http://localhost:8000>, or the iPad address the backend prints.
+- **Typesets as you write.** Each line appears in LaTeX about a second after you stop. Fractions,
+  limits and superscripts stay with their line.
+- **Keeps your diagrams.** Draw with **Sketch** and the drawing goes into your notes as a picture, in
+  the right place.
+- **Makes a PDF.** **Compile PDF** typesets the whole page. A line that can't be typeset is shown as
+  boxed source text, and the rest still compiles.
+- **Shows the LaTeX.** Turn on **LaTeX** to see the source under each line.
+- **Made for the Pencil.** Once you've used a Pencil, your palm and fingers no longer draw.
+- **Survives a dropped connection.** If the Wi-Fi drops while the page is open, your ink stays on
+  screen and is sent again when the link is back.
 
-Two things are not in this repository: the recognition model, without which
-every line reads as a placeholder (□), and a LaTeX engine, which *Compile PDF*
-needs. [Getting started](docs/getting-started.md) covers both.
+It isn't always right: for example, it can read ω as w, and capital X as x. Check the typeset copy
+before you rely on it. [What the model gets wrong](docs/recognition.md#known-mix-ups).
 
-## Documentation
+## Install
 
-- [Getting started](docs/getting-started.md): install, connect an iPad, fix common problems
-- [Using Jupiter](docs/usage.md): the tools, the downloads, and where your notes are kept
-- [Configuration](docs/configuration.md): every setting
-- [Recognition](docs/recognition.md): the model, how it is read, and what it gets wrong
-- [Training](docs/training.md): retraining the model on Colab
-- [Architecture](docs/architecture.md): how the parts fit together, and the code layout
-- [API](docs/api.md): the HTTP endpoints and the WebSocket messages
-- [Development](docs/development.md): the dev server and the tests
+Jupiter runs on your own computer, and you open it in a browser.
 
-[PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) records the design decisions and
-history as of November 2026.
+**You need:** Python 3.10 or later, and Node 22 or later.
+
+1. **Download Jupiter.**
+
+   ```bash
+   git clone https://github.com/ivyz-28/Jupiter.git
+   cd Jupiter
+   ```
+
+2. **Build the app's pages.**
+
+   ```bash
+   cd frontend
+   npm install
+   npm run build
+   cd ..
+   ```
+
+3. **Add the model.** Put its folder in `models/`. The model isn't in this repository. Without it
+   Jupiter still opens, but every line shows as □. [Where the files go](docs/getting-started.md#2-add-the-model).
+4. **Install a LaTeX engine**, which makes the PDFs. On a Mac: `brew install tectonic`.
+5. **Start it.**
+
+   ```bash
+   cd backend
+   pip install -r requirements.txt
+   uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
+
+6. **Open it** at <http://localhost:8000>.
+
+> **Only run Jupiter on a network you trust.** There's no login, so anyone on the same network can
+> open it.
+
+## Use it on an iPad
+
+1. Put the iPad on the same Wi-Fi as your computer.
+2. In Safari, open the **iPad** address that Jupiter prints when it starts, such as
+   `http://192.168.1.23:8000`.
+3. For a full-screen app, choose **Share → Add to Home Screen**.
+
+<img src="docs/screenshots/ipad.jpg" alt="Jupiter at iPad size: the writing sheet on top and the typeset copy below" width="438">
+
+## Downloads
+
+| Button | What you get |
+|---|---|
+| **Original .png** | Your handwriting, as drawn |
+| **Source .tex** | The LaTeX, after **Compile PDF** |
+| **Typeset .pdf** | The finished notes, after **Compile PDF** |
+
+If you change the page, compile again to get a matching copy.
+
+<img src="docs/screenshots/pdf.png" alt="The compiled PDF, with the title, typeset equations and the sketch" width="438">
+
+> **Pages aren't saved to disk.** Download anything you want to keep.
+> [When a page can be lost](docs/usage.md#where-your-notes-are-kept).
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| The iPad can't connect | Check it's on the same Wi-Fi, and allow incoming connections for Python in your Mac's firewall settings. |
+| The printed address ends in `:5173` | The app's pages aren't built. Do install step 2, then start Jupiter again. |
+| Every line is □ | The model didn't load. The reason is shown above the typeset copy. |
+| *No LaTeX engine was found* | Do install step 4, then press **Compile PDF** again. |
+| *Not connected to the backend* | Jupiter has stopped or the Wi-Fi dropped. Your ink stays on screen, so don't reload the tab. Start Jupiter again and it reconnects. |
+
+## Advanced
+
+| Guide | What's in it |
+|---|---|
+| [Getting started](docs/getting-started.md) | Each install step in more detail |
+| [Using Jupiter](docs/usage.md) | Every tool, and where your notes are kept |
+| [Configuration](docs/configuration.md) | Every setting |
+| [Recognition](docs/recognition.md) | How the model is read, and what it gets wrong |
+| [Training](docs/training.md) | Retraining the model on Colab |
+| [Architecture](docs/architecture.md) | How the parts fit together, and the code layout |
+| [API](docs/api.md) | The HTTP endpoints and WebSocket messages |
+| [Development](docs/development.md) | The dev server and the tests |
+
+### How it works
+
+Jupiter has a React frontend and a Python (FastAPI) backend. The browser sends your pen strokes to the
+backend, which splits them into lines and reads each one with a TrOCR model fine-tuned on handwritten
+maths. The reading and the PDF are done on your own computer.
+[PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) records the design decisions and history as of November 2026.
+
+## Credits
+
+- Model training: [Math2LaTeX](https://github.com/wz-ml/Math2LaTeX), starting from Microsoft's
+  [TrOCR](https://huggingface.co/microsoft/trocr-large-handwritten)
+- Training data: im2latex-100k and CROHME
+- Live preview: [KaTeX](https://katex.org)
