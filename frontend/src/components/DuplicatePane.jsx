@@ -10,7 +10,7 @@ const LOW_CONFIDENCE = 0.6;
  * The duplicate ply: what the handwriting was read as, typeset.
  * Each handwriting line is rendered with KaTeX; sketches are shown as drawn.
  */
-export default function DuplicatePane({ recognition, strokes, engine, recognizing, showSource }) {
+export default function DuplicatePane({ recognition, strokes, engine, connected, recognizing, showSource }) {
   const lines = useMemo(() => {
     const results = new Map(recognition.results.map((result) => [result.region_id, result]));
     return [...recognition.regions]
@@ -26,7 +26,11 @@ export default function DuplicatePane({ recognition, strokes, engine, recognizin
         <span>Duplicate — typeset preview</span>
         {recognizing && <span className="ply-busy">reading…</span>}
       </header>
-      <EngineNote engine={engine} />
+      {connected === false ? (
+        <p className="engine-note is-warning" role="status">
+          Typesetting is waiting. Your handwriting is read on the computer that runs Jupiter, so new lines appear here by themselves once it can be reached again.
+        </p>
+      ) : <EngineNote engine={engine} />}
       <div className="sheet">
         {lines.length === 0 && (
           <p className="placeholder">

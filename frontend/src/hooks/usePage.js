@@ -6,6 +6,7 @@ import { anyOnlyHere, applyUnsent, forget, keep, markSent, sendLeftovers, takeBa
 const EMPTY = { regions: [], results: [] };
 const seen = new Map(); // the ink of every page this tab has loaded, to show it again while offline
 const STROKES_PER_MESSAGE = 50; // the backend's WebSocket refuses messages over 16 MB, and a full page can be more
+const ANSWER_MS = 5000; // the backend answers in milliseconds: silence this long means the link is gone, though it may look open
 
 /**
  * One page of notes: its ink, the live link to the backend, and the latest
@@ -15,7 +16,8 @@ const STROKES_PER_MESSAGE = 50; // the backend's WebSocket refuses messages over
  * so this one only ever sends what was added or removed here, never the whole
  * page. Each change is kept on this device until the backend confirms it is
  * saved. Every time the link comes up, the saved page is fetched, the
- * unconfirmed changes are made to it, and those are sent again.
+ * unconfirmed changes are made to it, and those are sent again. While it is
+ * up, the backend passes on what the others change.
  *
  * Give the component a `key` made from the ids: ink and undo belong to one page.
  */
@@ -35,6 +37,7 @@ export function usePage(sessionId, pageId) {
   const socketRef = useRef(null);
   const undoStack = useRef([]);
   const waiting = useRef([]); // changes the backend hasn't confirmed, oldest first
+  const answers = useRef({ due: 0, timer: 0, onSilence: null }); // what the open link still has to answer
 
   const commit = useCallback((next) => {
     strokesRef.current = next;
@@ -47,6 +50,11 @@ export function usePage(sessionId, pageId) {
     if (!socket || socket.readyState !== WebSocket.OPEN) return false;
     if (message.op) markSent(localStorage, message);
     socket.send(JSON.stringify(message));
+    if (message.op || message.type === "load") {
+      const link = answers.current;
+      if (link.due === 0) link.timer = setTimeout(link.onSilence, ANSWER_MS);
+      link.due += 1;
+    }
     return true;
   }, []);
 
@@ -75,11 +83,32 @@ export function usePage(sessionId, pageId) {
     let attempts = 0;
     let retryTimer;
     let socket;
+    let fetched = ""; // the ids of the ink in the last copy of the page
+    let canLoad = false; // an older backend can't
+    const link = answers.current;
+
+    const idsOf = (strokes) => strokes.map((stroke) => stroke.id).join();
+    /** Show this ink with the unconfirmed changes made to it. */
+    const show = (ink) => {
+      const now = applyUnsent(ink, waiting.current);
+      if (idsOf(now) !== idsOf(strokesRef.current)) commit(now); // the same ink keeps its PDF links
+    };
 
     const onMessage = (event) => {
       const message = JSON.parse(event.data);
+      if (["saved", "page", "error"].includes(message.type)) {
+        clearTimeout(link.timer);
+        link.due = Math.max(link.due - 1, 0);
+        if (link.due > 0) link.timer = setTimeout(link.onSilence, ANSWER_MS);
+      }
       if (message.type === "status") {
         setEngine(message.engine);
+        canLoad = message.stroke_ids !== undefined;
+        if (canLoad && message.stroke_ids.join() !== fetched) send({ type: "load" }); // changed between the copy and the link
+      } else if (message.type === "add" || message.type === "remove") {
+        show(applyUnsent(strokesRef.current, [message]));
+      } else if (message.type === "page") {
+        show(message.strokes);
       } else if (message.type === "saved") {
         forget(localStorage, message.op);
         setWaiting(waiting.current.filter((change) => change.op !== message.op));
@@ -112,13 +141,28 @@ export function usePage(sessionId, pageId) {
         sendLeftovers(localStorage, sessionId, pageId, sendChange);
       };
       socket.onmessage = onMessage;
-      socket.onclose = () => {
-        setConnected(false);
-        setRecognizing(false);
-        if (disposed) return;
-        retry(load);
-      };
+      socket.onclose = onClose;
     };
+
+    const onClose = () => {
+      clearTimeout(link.timer);
+      link.due = 0;
+      setConnected(false);
+      setRecognizing(false);
+      if (disposed) return;
+      retry(load);
+    };
+    link.onSilence = () => {
+      socket.onmessage = null;
+      socket.onclose = null; // on a dead link it can take a minute to come
+      socket.close();
+      onClose();
+    };
+    // A device that was asleep may have missed changes, or its link may be gone.
+    const onWake = () => {
+      if (canLoad && document.visibilityState === "visible") send({ type: "load" });
+    };
+    document.addEventListener("visibilitychange", onWake);
 
     // Fetch the page as it is now, then go live.
     const load = () => getPage(sessionId, pageId).then(
@@ -132,9 +176,8 @@ export function usePage(sessionId, pageId) {
           return;
         }
         setLoaded(true);
-        const ids = (strokes) => strokes.map((stroke) => stroke.id).join();
-        const now = applyUnsent(page.strokes, waiting.current);
-        if (ids(now) !== ids(strokesRef.current)) commit(now); // the same ink keeps its PDF links
+        fetched = idsOf(page.strokes);
+        show(page.strokes);
         seen.set(key, strokesRef.current);
         setRecognition({ regions: page.regions, results: page.results });
         connect();
@@ -151,7 +194,9 @@ export function usePage(sessionId, pageId) {
 
     return () => {
       disposed = true;
+      document.removeEventListener("visibilitychange", onWake);
       clearTimeout(retryTimer);
+      clearTimeout(link.timer);
       if (socket) socket.close();
     };
   }, [sessionId, pageId, key, commit, send, sendWaiting, setWaiting]);

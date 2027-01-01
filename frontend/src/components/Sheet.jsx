@@ -94,7 +94,7 @@ export default function Sheet({
           onStroke={page.addStroke} onErase={page.eraseStrokes} ready={page.loaded}
           pullUp={pullUp} pullDown={pullDown} />
         <PerforationSeam />
-        <DuplicatePane recognition={page.recognition} strokes={page.strokes} engine={engine}
+        <DuplicatePane recognition={page.recognition} strokes={page.strokes} engine={engine} connected={connected}
           recognizing={page.recognizing} showSource={showSource} />
       </main>
     </>

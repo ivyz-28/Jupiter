@@ -1,7 +1,7 @@
-"""Live recognition: one channel per open page.
+"""Live pages: one channel per open page.
 
-A channel collects the WebSocket clients viewing a page and owns that page's
-recognition runs: it waits for a pause in the writing, runs the pipeline in a
+A channel collects the WebSocket clients viewing a page, passes each change to
+the ink on to the others, and owns that page's recognition runs: it waits for a pause in the writing, runs the pipeline in a
 worker thread (so the server keeps receiving ink meanwhile), and sends the
 result to every client. If more ink arrived during a run it goes again.
 """
@@ -12,25 +12,49 @@ import logging
 
 from fastapi import WebSocket
 
+from app.core.config import settings
 from app.services import pipeline
 
 logger = logging.getLogger("jupiter.live")
+
+
+class Client:
+    """One WebSocket. Messages go out in the order they were sent here, and a
+    device that has gone quiet holds up nobody else."""
+
+    def __init__(self, socket: WebSocket):
+        self._socket = socket
+        self._queue: asyncio.Queue[dict] = asyncio.Queue()
+
+    def send(self, message: dict) -> None:
+        self._queue.put_nowait(message)
+
+    async def deliver(self) -> None:
+        try:
+            while True:
+                await self._socket.send_json(await self._queue.get())
+        except Exception:  # noqa: BLE001 -- the link is gone: its page_socket ends too
+            pass
 
 
 class PageChannel:
     def __init__(self, session_id: str, page_id: str):
         self.session_id = session_id
         self.page_id = page_id
-        self.sockets: set[WebSocket] = set()
+        self.clients: set[Client] = set()
         self._deadline = 0.0
         self._task: asyncio.Task | None = None
 
-    async def broadcast(self, message: dict) -> None:
-        for socket in list(self.sockets):
-            try:
-                await socket.send_json(message)
-            except Exception:  # noqa: BLE001 -- a dead socket must not stop the others
-                self.sockets.discard(socket)
+    def broadcast(self, message: dict, but: Client | None = None) -> None:
+        for client in self.clients:
+            if client is not but:
+                client.send(message)
+
+    def changed(self, message: dict, by: Client | None = None) -> None:
+        """The ink has changed: tell everyone but the client who did it, and read it again after a pause."""
+        self.broadcast(message, but=by)
+        if self.clients:
+            self.schedule(settings.recognition_debounce_seconds)
 
     def schedule(self, delay: float) -> None:
         """Run recognition once `delay` seconds pass without another call."""
@@ -44,15 +68,15 @@ class PageChannel:
         while True:
             while (wait := self._deadline - loop.time()) > 0:
                 await asyncio.sleep(wait)
-            await self.broadcast({"type": "recognizing"})
+            self.broadcast({"type": "recognizing"})
             try:
                 update, current = await asyncio.to_thread(
                     pipeline.recognize_page, self.session_id, self.page_id)
             except Exception as exc:  # noqa: BLE001 -- report it, keep the socket alive
                 logger.exception("Recognition failed for %s/%s", self.session_id, self.page_id)
-                await self.broadcast({"type": "error", "message": f"Recognition failed: {exc}"})
+                self.broadcast({"type": "error", "message": f"Recognition failed: {exc}"})
                 return
-            await self.broadcast({"type": "recognition", "current": current, **update.model_dump(mode="json")})
+            self.broadcast({"type": "recognition", "current": current, **update.model_dump(mode="json")})
             if current:
                 return
             # More ink arrived while the model was working: go round again

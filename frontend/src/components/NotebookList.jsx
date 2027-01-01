@@ -2,9 +2,7 @@ import { useEffect, useState } from "react";
 
 import { getNotebooks, saveNotebook, sendChange } from "../lib/api";
 import { sendLeftovers, sendNames } from "../lib/outbox";
-import { DEFAULT_NAME } from "./Notebook";
-
-const REFRESH_MS = 3000; // also picks up notebooks made on another device
+import { DEFAULT_NAME, REFRESH_MS } from "./Notebook";
 
 /** A value this browser saved before there were notebooks, or when the app was called InkTeX. */
 const old = (key) => localStorage.getItem(`jupiter-${key}`) ?? localStorage.getItem(`inktex-${key}`);

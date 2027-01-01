@@ -5,6 +5,7 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
 from app.main import app
 from app.services import recognition, store
 
@@ -79,6 +80,35 @@ def test_a_stale_tab_cannot_wipe_ink_written_elsewhere():
         next_of(first, "saved")
     saved = client.get("/api/strokes/session-abc/page-1").json()["strokes"]
     assert [s["id"] for s in saved] == ["a-1", "a-2", "a-3", "b-0", "b-1", "b-2", "b-3"]
+
+
+def test_each_change_reaches_the_other_tabs_in_order(monkeypatch):
+    monkeypatch.setattr(settings, "preload_model", False)
+    a = as_json(line_of_symbols("a", y=40))
+    with TestClient(app) as app_, app_.websocket_connect(URL) as ipad:          # one event loop for all, as in real use
+        ipad.send_json({"type": "add", "strokes": a[:2], "op": "1"})
+        next_of(ipad, "saved")
+        with app_.websocket_connect(URL) as laptop, app_.websocket_connect("/ws/session-abc/page-2") as other_page:
+            assert laptop.receive_json()["stroke_ids"] == ["a-0", "a-1"]      # so it can tell if its copy is out of date
+            assert other_page.receive_json()["stroke_ids"] == []
+            laptop.send_json({"type": "load"})
+            assert [s["id"] for s in next_of(laptop, "page")["strokes"]] == ["a-0", "a-1"]
+            ipad.send_json({"type": "add", "strokes": a[2:3]})
+            ipad.send_json({"type": "remove", "stroke_ids": ["a-0"]})
+            assert next_of(laptop, "add")["strokes"] == a[2:3]
+            assert next_of(laptop, "remove")["stroke_ids"] == ["a-0"]
+            app_.post("/api/strokes/session-abc/page-1/remove", json={"stroke_ids": ["a-1"]})     # ink left waiting
+            assert next_of(laptop, "remove")["stroke_ids"] == ["a-1"]
+            app_.post("/api/strokes/ingest", json={"session_id": "session-abc", "page_id": "page-1", "strokes": a[3:]})
+            assert next_of(laptop, "add")["strokes"] == a[3:]
+            assert next_of(laptop, "recognition")["current"]                  # and is read without being asked
+            ipad.send_json({"type": "recognize", "op": "2"})
+            seen = []
+            while not seen or seen[-1]["type"] != "saved":
+                seen.append(ipad.receive_json())
+            assert [m["stroke_ids"] for m in seen if m["type"] == "remove"] == [["a-1"]]    # not its own changes
+            other_page.send_json({"type": "load"})
+            assert other_page.receive_json()["type"] == "page"                # nothing from page 1 came first
 
 
 def test_a_refused_change_is_not_reported_as_saved():

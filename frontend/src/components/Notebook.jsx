@@ -6,6 +6,7 @@ import Sheet from "./Sheet";
 import TitleBlock from "./TitleBlock";
 
 export const DEFAULT_NAME = "Untitled Notes";
+export const REFRESH_MS = 3000; // how soon a name or page from another device shows
 
 /**
  * An open notebook, showing one of its pages. Its id is the session id of its
@@ -20,6 +21,7 @@ export default function Notebook({ sessionId, pageNumber }) {
   const [link, setLink] = useState({ connected: false, engine: null });
   const [pen, setPen] = useState({ tool: "pen", color: "#20242B", width: 2.5 });
   const [showSource, setShowSource] = useState(false);
+  const [refresh, setRefresh] = useState(0);
 
   /** Send the name if it is waiting. It stays on this device until the backend has it. */
   const sendName = useCallback(async () => {
@@ -27,6 +29,12 @@ export default function Notebook({ sessionId, pageNumber }) {
     setTitleError(unsentName(localStorage, sessionId) === null ? ""
       : "The notebook's new name hasn't reached the backend yet. It is kept on this device and sent when Jupiter is back at this address.");
   }, [sessionId]);
+
+  useEffect(() => {
+    if (!link.connected) return undefined;
+    const timer = setInterval(() => setRefresh((n) => n + 1), REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [link.connected]);
 
   // The name and pages as they are now, which another device may have changed.
   useEffect(() => {
@@ -45,7 +53,7 @@ export default function Notebook({ sessionId, pageNumber }) {
         return count > found.pages ? extendNotebook(sessionId, count) : undefined; // pages added while offline
       })
       .catch(() => {});
-  }, [link.connected, sessionId, pageNumber, count, sendName]);
+  }, [link.connected, sessionId, pageNumber, count, sendName, refresh]);
 
   const saveTitle = async () => {
     const name = title.trim() || DEFAULT_NAME;
@@ -77,8 +85,8 @@ export default function Notebook({ sessionId, pageNumber }) {
         title={title.trim() || DEFAULT_NAME} titleError={titleError} onLink={showLink}
         pen={pen} onPenChange={(change) => setPen((old) => ({ ...old, ...change }))}
         showSource={showSource} onToggleSource={() => setShowSource((value) => !value)}
-        pullUp={last ? count !== null && { label: "to add a page", onTurn: addPage } : { label: `for page ${pageNumber + 1}`, onTurn: () => goTo(pageNumber + 1) }}
-        pullDown={pageNumber > 1 ? { label: `for page ${pageNumber - 1}`, onTurn: () => goTo(pageNumber - 1) } : null} />
+        pullUp={last ? count !== null && { label: "to add a page", icon: "+", onTurn: addPage } : { label: `for page ${pageNumber + 1}`, icon: "↓", onTurn: () => goTo(pageNumber + 1) }}
+        pullDown={pageNumber > 1 ? { label: `for page ${pageNumber - 1}`, icon: "↑", onTurn: () => goTo(pageNumber - 1) } : null} />
     </div>
   );
 }
