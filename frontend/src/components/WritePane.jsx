@@ -231,6 +231,7 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
   };
 
   const onPointerDown = (event) => {
+    document.activeElement?.blur(); // touching the page doesn't: finishes typing a name, and saves it
     const unfinished = active.current;
     if (unfinished?.pen && (event.pointerType === "pen" || !isWriting())) { // its end never came
       active.current = null;

@@ -111,6 +111,20 @@ def test_each_change_reaches_the_other_tabs_in_order(monkeypatch):
             assert other_page.receive_json()["type"] == "page"                # nothing from page 1 came first
 
 
+def test_a_late_repeat_of_a_change_does_not_undo_newer_ones():
+    a = as_json(line_of_symbols("a", y=40))
+    with client.websocket_connect(URL) as dying, client.websocket_connect(URL) as new:
+        new.send_json({"type": "add", "strokes": a, "op": "1"})
+        new.send_json({"type": "remove", "stroke_ids": ["a-0"], "op": "2"})
+        new.send_json({"type": "add", "strokes": a[:1], "op": "3"})             # the erase undone
+        for _ in range(3):
+            next_of(new, "saved")
+        dying.send_json({"type": "remove", "stroke_ids": ["a-0"], "op": "2"})
+        assert next_of(dying, "saved")["op"] == "2"
+    saved = client.get("/api/strokes/session-abc/page-1").json()["strokes"]
+    assert {stroke["id"] for stroke in saved} == {"a-0", "a-1", "a-2", "a-3"}
+
+
 def test_a_refused_change_is_not_reported_as_saved():
     with client.websocket_connect(URL) as ws:
         ws.receive_json()

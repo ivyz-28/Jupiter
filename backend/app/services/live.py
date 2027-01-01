@@ -42,6 +42,7 @@ class PageChannel:
         self.session_id = session_id
         self.page_id = page_id
         self.clients: set[Client] = set()
+        self.saved_ops: set[str] = set()        # the "op" of every change made, as some are sent twice
         self._deadline = 0.0
         self._task: asyncio.Task | None = None
 

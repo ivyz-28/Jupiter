@@ -61,6 +61,10 @@ async def page_socket(websocket: WebSocket, session_id: str, page_id: str):
                 client.send({"type": "error", "message": "Messages must be JSON."})
                 continue
             kind = message.get("type") if isinstance(message, dict) else None
+            op = str(message["op"]) if kind and "op" in message else None
+            if op in channel.saved_ops:             # a repeat, perhaps late from a link the client gave up: it could undo newer changes
+                client.send({"type": "saved", "op": op})
+                continue
             try:
                 # "strokes" and "sync" (its whole page, on connect) are what older clients send
                 if kind in ("add", "strokes", "sync"):
@@ -83,8 +87,9 @@ async def page_socket(websocket: WebSocket, session_id: str, page_id: str):
                 else:
                     client.send({"type": "error", "message": f"Unknown message type: {kind!r}"})
                     continue
-                if "op" in message:
-                    client.send({"type": "saved", "op": message["op"]})
+                if op:
+                    channel.saved_ops.add(op)
+                    client.send({"type": "saved", "op": op})
             except ValidationError as exc:
                 client.send({"type": "error", "message": f"Invalid {kind} message: {exc.errors()[0]['msg']}"})
     except WebSocketDisconnect:
