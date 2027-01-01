@@ -39,6 +39,7 @@ Restart the backend after a change. `.env` is ignored by git.
 | `JUPITER_HOST` | `0.0.0.0` | currently has no effect; use `uvicorn --host` |
 | `JUPITER_ALLOW_ORIGIN_REGEX` | localhost, IP addresses and `.local` names | origins allowed to call the API |
 | `JUPITER_OUTPUTS_DIR` | `data/outputs/` | compiled PDFs and `.tex` files |
+| `JUPITER_PAGES_FILE` | `data/pages.db` | your saved handwriting; ignored by git |
 | `JUPITER_FRONTEND_DIST_DIR` | `frontend/dist/` | the built frontend |
 
 The settings are defined in `backend/app/core/config.py`.

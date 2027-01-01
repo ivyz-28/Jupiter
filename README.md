@@ -90,8 +90,8 @@ If you change the page, compile again to get a matching copy.
 
 <img src="docs/screenshots/pdf.png" alt="The compiled PDF, with the title, typeset equations and the sketch" width="438">
 
-> **Pages aren't saved to disk.** Download anything you want to keep.
-> [When a page can be lost](docs/usage.md#where-your-notes-are-kept).
+> **Your pages are saved on your computer.** Download anything you want to keep or take elsewhere.
+> A page belongs to the browser and address you wrote it in. [Where your notes are kept](docs/usage.md#where-your-notes-are-kept).
 
 ## If something goes wrong
 
@@ -101,7 +101,7 @@ If you change the page, compile again to get a matching copy.
 | The printed address ends in `:5173` | The app's pages aren't built. Do install step 2, then start Jupiter again. |
 | Every line is □ | The model didn't load. The reason is shown above the typeset copy. If it says *no checkpoint*, do install step 3 again. |
 | *No LaTeX engine was found* | Do install step 4, then press **Compile PDF** again. |
-| *Not connected to the backend* | Jupiter has stopped or the Wi-Fi dropped. Your ink stays on screen, so don't reload the tab. Start Jupiter again and it reconnects. |
+| *Not connected to the backend* | Jupiter has stopped or the Wi-Fi dropped. Your ink stays on screen. Don't reload the tab while disconnected: ink drawn then is only in the tab. Start Jupiter again and it reconnects. |
 
 ## Advanced
 

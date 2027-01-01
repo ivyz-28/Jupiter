@@ -7,7 +7,7 @@ reads the ink and compiles the PDF. They share one WebSocket per page.
 
 ```mermaid
 graph TD
-    Ink[Browser: pen and sketch strokes] -->|WebSocket| Store[store.py: pages in memory]
+    Ink[Browser: pen and sketch strokes] -->|WebSocket| Store[store.py: pages saved to SQLite]
     Store --> Seg[segmentation.py: lines and diagrams]
     Seg -->|each line| Img[ink.py: model input image]
     Img --> Rec[recognition.py and decoding.py: TrOCR]
@@ -26,7 +26,8 @@ graph TD
 - If the document won't compile, each line is tried alone and the failing ones
   are set as boxed source text.
 
-Pages live only in memory, see
+The ink is saved in `data/pages.db` (SQLite) as it changes; recognition results
+are kept in memory only. See
 [Using Jupiter](usage.md#where-your-notes-are-kept).
 
 ## Code layout
@@ -48,7 +49,7 @@ backend/
       live.py               per-page WebSocket channel with debounce
       latex_assembly.py     regions -> .tex
       compiler.py           .tex -> .pdf, isolating lines that won't typeset
-      store.py              in-memory pages
+      store.py              pages, saved to data/pages.db
   scripts/                  recognize_image.py, png_to_strokes.py
   tests/
 frontend/

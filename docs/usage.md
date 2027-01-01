@@ -30,15 +30,19 @@ text and the rest compiles as normal.
 
 ## Where your notes are kept
 
-**Pages are not saved to disk.** The ink is held by the open browser tab and by
-the running backend, and each can restore the other:
+**Your ink is saved on the computer running Jupiter**, in `data/pages.db`, as you
+write. It comes back after you reload the tab or restart the backend. The typeset
+copy is not saved: it is read again from the ink.
 
-- Reload the tab while the backend is running: your page comes back.
-- Restart the backend while the tab is open: the tab sends the page again.
-- Lose both, for example by restarting the backend and then reloading the tab:
-  the page is gone.
+- **Disconnected?** Ink you draw then is only in the tab until Jupiter is back, so
+  don't reload or close it.
+- **A page belongs to one browser at one address.** Another browser or device, or
+  a changed address (such as a new IP for your computer), opens a blank page. The
+  old ink is still in `data/pages.db`.
+- **Don't open the same page in two tabs.** One can overwrite the other and lose ink.
+- **Clear** empties the saved page too. Undo brings it back while the tab is open.
 
-Download anything you want to keep. Compiled files are also written to
+Download anything you want to keep or move elsewhere. Compiled files are also written to
 `data/outputs/`. There is one page per session for now.
 
 ## See also
