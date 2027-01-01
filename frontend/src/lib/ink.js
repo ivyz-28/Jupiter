@@ -6,9 +6,9 @@
  * same ink has the same numbers on a laptop and on an iPad.
  */
 
-/** A page is US Letter, like the PDF, at 96 units per inch. */
-export const PAGE_WIDTH = 816;
-export const PAGE_HEIGHT = 1056;
+/** A page is A4, like the PDF, at 96 units per inch. */
+export const PAGE_WIDTH = 794;
+export const PAGE_HEIGHT = 1123;
 
 /** The page's size: fixed, but stretched to show ink from before it was, which could be anywhere. */
 export function pageSize(strokes) {

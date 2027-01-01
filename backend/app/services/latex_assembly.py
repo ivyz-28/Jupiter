@@ -10,7 +10,7 @@ from __future__ import annotations
 from app.models.schemas import PageDocument, RecognitionResult, RegionKind
 from app.services.latex_cleanup import escape_text
 
-PREAMBLE = r"""\documentclass[11pt]{article}
+PREAMBLE = r"""\documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{amsmath,amssymb,amsfonts}

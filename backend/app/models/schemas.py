@@ -3,7 +3,7 @@
 Every service speaks these types, so a stage can be swapped without touching
 the others.
 
-Coordinates are page units, origin top-left: a page is 816 x 1056 (US Letter at
+Coordinates are page units, origin top-left: a page is 794 x 1123 (A4 at
 96 per inch) whatever size it is shown at.
 """
 from __future__ import annotations

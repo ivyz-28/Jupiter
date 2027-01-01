@@ -37,9 +37,9 @@ test("bounding box and SVG path", () => {
 });
 
 test("a page has a fixed size, stretched only for older ink that lies outside it", () => {
-  assert.deepEqual(pageSize([]), { width: 816, height: 1056 });
-  assert.deepEqual(pageSize([stroke("a", [[10, 20], [816, 1056]])]), { width: 816, height: 1056 });
-  assert.deepEqual(pageSize([stroke("wide", [[10, 20], [1270, 40]])]), { width: 1270, height: 1056 });
+  assert.deepEqual(pageSize([]), { width: 794, height: 1123 });
+  assert.deepEqual(pageSize([stroke("a", [[10, 20], [794, 1123]])]), { width: 794, height: 1123 });
+  assert.deepEqual(pageSize([stroke("wide", [[10, 20], [1270, 40]])]), { width: 1270, height: 1123 });
 });
 
 test("stroke ids are unique and acceptable to the backend", () => {
