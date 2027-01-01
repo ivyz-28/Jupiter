@@ -28,6 +28,7 @@
 * { box-sizing: border-box; }
 
 html, body, #root { height: 100%; margin: 0; }
+html { touch-action: pan-x pan-y; } /* a resting hand must not zoom */
 
 body {
   font-family: var(--font-chrome);
@@ -41,6 +42,12 @@ body {
 button, input, select { font: inherit; color: inherit; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* On a touch screen a resting hand selects text and lights up buttons. Nothing but a text box needs either there. */
+@media (pointer: coarse) {
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  input { -webkit-user-select: text; user-select: text; }
+}
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -88,7 +95,7 @@ button, input, select { font: inherit; color: inherit; }
   display: block; padding: 14px 4px; border-bottom: 1px solid var(--seam);
   color: var(--ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere;
 }
-.notebooks li a:hover { background: var(--desk); }
+@media (hover: hover) { .notebooks li a:hover { background: var(--desk); } }
 
 /* ---------- toolbar ---------- */
 .toolbar {
@@ -102,10 +109,10 @@ button, input, select { font: inherit; color: inherit; }
   color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); border-radius: 2px; cursor: pointer; text-decoration: none;
   touch-action: manipulation;
 }
-.btn:hover:not(:disabled):not(.is-active):not(.is-primary) { background: var(--desk); }
+@media (hover: hover) { .btn:hover:not(:disabled):not(.is-active):not(.is-primary) { background: var(--desk); } }
 .btn.is-active { background: var(--ink); color: var(--paper); }
 .btn.is-primary { background: var(--accent); border-color: var(--accent); color: var(--paper); }
-.btn.is-primary:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent-soft); }
+@media (hover: hover) { .btn.is-primary:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent-soft); } }
 .btn:disabled { opacity: 0.4; cursor: default; }
 .swatch { width: 32px; height: 32px; padding: 0; border: 1.5px solid var(--ink); border-radius: 2px; background: none; cursor: pointer; }
 .select {
@@ -116,9 +123,9 @@ button, input, select { font: inherit; color: inherit; }
   font-size: 10.5px; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; text-decoration: none;
   padding: 7px 10px; color: var(--accent); border: 1px solid var(--accent-soft); border-radius: 2px;
 }
-.download:hover { background: #EEF2F6; }
+@media (hover: hover) { .download:hover { background: #EEF2F6; } }
 .download.is-primary { background: var(--accent); color: var(--paper); }
-.download.is-primary:hover { background: var(--accent-soft); }
+@media (hover: hover) { .download.is-primary:hover { background: var(--accent-soft); } }
 .download.is-disabled { border-style: dashed; opacity: 0.4; background: none; color: var(--accent); }
 
 /* ---------- notices ---------- */
@@ -129,12 +136,14 @@ button, input, select { font: inherit; color: inherit; }
 .notice pre { margin: 6px 0 2px; max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: 10.5px; }
 
 /* ---------- original sheet ---------- */
-.write-pane { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--desk); }
-.scroller { height: 100%; overflow: hidden scroll; overscroll-behavior: contain; }
+.write-pane { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--desk); }
+/* in front of .pull, which a pulled page uncovers */
+.scroller { position: relative; height: 100%; overflow: hidden scroll; overscroll-behavior: contain; }
+.page-box { overflow: hidden; } /* a page that slides doesn't change how far the pane scrolls */
 /* --unit is the size on screen of one page unit, so the rules scale with the ink */
 .page {
   --rule: calc(28 * var(--unit)); --rule-major: calc(140 * var(--unit));
-  position: relative; box-shadow: 0 1px 0 var(--seam);
+  position: relative; height: 100%; box-shadow: 0 1px 0 var(--seam);
   background:
     repeating-linear-gradient(180deg, var(--grid-line) 0 1px, transparent 1px var(--rule)),
     repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px var(--rule)),
@@ -154,14 +163,27 @@ button, input, select { font: inherit; color: inherit; }
   font-size: 11.5px; color: var(--muted); pointer-events: none; user-select: none;
 }
 
-/* shown while a finger pulls past the end of the page */
+/* uncovered while a finger pulls past the end of the page; --gap is how much room there is */
 .pull {
-  position: absolute; left: 50%; transform: translateX(-50%); margin: 0; padding: 8px 14px; white-space: nowrap; pointer-events: none;
-  font-size: 11.5px; font-weight: 600; color: var(--accent); background: var(--paper); border: 1.5px solid var(--accent); border-radius: 2px;
+  position: absolute; inset: auto 0; height: var(--gap); margin: 0;
+  display: flex; align-items: center; justify-content: center; gap: 10px; white-space: nowrap;
+  font-size: 11.5px; font-weight: 600; color: var(--muted); transition: color 0.15s;
 }
-.pull.is-above { top: 16px; }
-.pull.is-below { bottom: 16px; }
-.pull.is-held { color: var(--paper); background: var(--accent); }
+.pull.is-above { top: 0; }
+.pull.is-below { bottom: 0; }
+.pull svg { width: 32px; height: 32px; flex-shrink: 0; transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1); }
+.pull circle { fill: none; stroke: var(--grid-line-major); stroke-width: 2; transition: fill 0.15s; }
+.pull .pull-ring {
+  stroke: var(--accent); stroke-dasharray: 1; stroke-dashoffset: 1;
+  transform: rotate(-90deg); transform-origin: center;
+}
+.pull text { font-size: 16px; text-anchor: middle; fill: var(--muted); }
+.pull.is-far { color: var(--accent); }
+.pull.is-far .pull-ring { stroke-dashoffset: 0; transition: stroke-dashoffset linear; }
+.pull.is-held svg { transform: scale(1.15); }
+.pull.is-held .pull-ring { fill: var(--accent); }
+.pull.is-held text { fill: var(--paper); }
+@media (prefers-reduced-motion: reduce) { .pull, .pull * { transition: none; } }
 
 /* ---------- perforation ---------- */
 .seam { flex: 0 0 18px; position: relative; background: var(--paper); }
