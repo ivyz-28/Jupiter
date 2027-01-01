@@ -24,6 +24,12 @@ graph TD
 - The browser only sends what was added or removed, never the whole page. It
   keeps each change until the backend confirms it. On reconnecting it fetches
   the saved page, applies the changes still waiting and sends them again.
+- The backend passes each change on to the other tabs and devices that have the
+  page open. A tab asks for the whole page again if it changed while it was
+  connecting, or when the tab is shown again.
+- A link can die without closing. If an answer is due and nothing comes for
+  5 seconds, the browser gives up on it and opens another. A change that then
+  arrives twice is made once.
 - If the document won't compile, each line is tried alone and the failing ones
   are set as boxed source text.
 
@@ -47,7 +53,7 @@ backend/
       decoding.py           standard and skip-one decoding (greedy / beam)
       latex_cleanup.py      raw model text -> maths that can be typeset
       pipeline.py           segment -> recognise (cached per line) -> clean up
-      live.py               per-page WebSocket channel with debounce
+      live.py               per-page channel: passes changes on, waits for a pause to read
       latex_assembly.py     regions -> .tex
       compiler.py           .tex -> .pdf, isolating lines that won't typeset
       store.py              notebooks and pages, saved to data/pages.db

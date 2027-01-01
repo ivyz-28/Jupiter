@@ -16,12 +16,23 @@ Each page is A4 shaped, as wide as the writing pane, so you scroll down it.
 
 - **Turn pages** with the arrows beside *Page N of M*.
 - **Add a page** with **Add page**.
-- **Or pull past the end of a page**: keep scrolling, hold for a moment and let
-  go. At the bottom this opens the next page, or adds one after the last page.
-  At the top it opens the page before.
+- **Or pull past the end of a page**: keep scrolling, wait for the ring to fill
+  and let go. At the bottom this opens the next page, or adds one after the
+  last page. At the top it opens the end of the page before.
 
 Before you have used an Apple Pencil, one finger draws and two scroll. Once you
-have used one, fingers and palms no longer draw, and one finger scrolls.
+have used one, fingers and palms no longer draw, and one finger scrolls. A touch
+while you are writing, or within half a second after, doesn't press buttons.
+
+On a touch screen only text boxes can be selected, so that a resting hand
+doesn't highlight things. To copy the LaTeX there, download **Source .tex**.
+
+## On more than one device
+
+Open the same notebook and page on two devices, or in two tabs, and each stroke,
+erase and undo shows on the other when it ends. Neither overwrites the other's
+ink. Turning the page on one doesn't turn it on the other. A new page or
+notebook name shows within a few seconds.
 
 ## Tools
 
@@ -60,11 +71,10 @@ copy is not saved: it is read again from the ink.
   a reload, and sent when Jupiter is back. It stays with the address you wrote it
   at, so open Jupiter at that same address to send it. Ink already saved may not
   be shown until then. A new notebook name is kept and sent the same way.
+  Typesetting waits, because your handwriting is read on the computer running
+  Jupiter. New lines appear once it can be reached again.
 - **Keep the tab open** if Jupiter says the device has no room left to keep
   unsent ink.
-- **Two tabs or two devices** can have the same page open without overwriting
-  each other. Each shows the other's ink after it reconnects or opens the page
-  again.
 - **Clear** removes the ink you can see on this page. Ink added elsewhere that
   isn't shown stays. Undo brings the cleared ink back while the page stays open.
 - **Coming from an older Jupiter?** Each saved page became a notebook called
