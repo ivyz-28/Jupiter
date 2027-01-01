@@ -112,6 +112,17 @@ test("an erase can be taken back only while it has never been sent", async () =>
   }
 });
 
+test("an erase never leaves the storage while it is marked as sent: another tab may be reading it", () => {
+  const storage = fakeStorage();
+  const change = keep(storage, "s", "page-1", { type: "remove", stroke_ids: ["a"] });
+  const { removeItem } = storage;
+  storage.removeItem = () => assert.fail("it was gone for a moment");
+  markSent(storage, change);
+  storage.removeItem = removeItem;
+  assert.ok(!takeBack(storage, change.op));
+  forget(storage, change.op);
+});
+
 test("a new name waits until the backend has it, and the newest one wins", async () => {
   const storage = fakeStorage();
   keepName(storage, "n", "Old");

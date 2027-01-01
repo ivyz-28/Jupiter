@@ -3,7 +3,7 @@
 Client -> server (JSON):
   {"type": "add",    "strokes": [...]}     new strokes (ones already on the page are ignored)
   {"type": "remove", "stroke_ids": [...]}  erased strokes
-  {"type": "clear"}                        empty the page
+  {"type": "clear"}                        erase the ink sent on this connection (older tabs)
   {"type": "recognize"}                    run recognition now
 
 Server -> client:
@@ -44,6 +44,7 @@ async def page_socket(websocket: WebSocket, session_id: str, page_id: str):
     channel = live.channel(session_id, page_id)
     channel.sockets.add(websocket)
     debounce = settings.recognition_debounce_seconds
+    sent: set[str] = set()                          # ids of the ink this client has sent here, which is all it shows
     try:
         await websocket.send_json({"type": "status", "engine": engine_status().model_dump()})
         while True:
@@ -56,13 +57,15 @@ async def page_socket(websocket: WebSocket, session_id: str, page_id: str):
             try:
                 # "strokes" and "sync" (its whole page, on connect) are what older clients send
                 if kind in ("add", "strokes", "sync"):
-                    store.add_strokes(session_id, page_id, _strokes.validate_python(message.get("strokes", [])))
+                    strokes = _strokes.validate_python(message.get("strokes", []))
+                    store.add_strokes(session_id, page_id, strokes)
+                    sent.update(stroke.id for stroke in strokes)
                     channel.schedule(debounce)
                 elif kind == "remove":
                     store.remove_strokes(session_id, page_id, _ids.validate_python(message.get("stroke_ids", [])))
                     channel.schedule(debounce)
                 elif kind == "clear":
-                    store.clear_page(session_id, page_id)
+                    store.remove_strokes(session_id, page_id, list(sent))   # not newer ink from another tab
                     channel.schedule(0)
                 elif kind == "recognize":
                     channel.schedule(0)

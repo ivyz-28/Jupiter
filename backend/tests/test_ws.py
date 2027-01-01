@@ -100,6 +100,18 @@ def test_a_failed_save_gets_no_receipt(monkeypatch):
             assert ws.receive_json() is None                                   # the link closes instead
 
 
+def test_clear_in_an_older_tab_keeps_ink_written_elsewhere():
+    with client.websocket_connect(URL) as old, client.websocket_connect(URL) as other:
+        old.send_json({"type": "sync", "strokes": as_json(line_of_symbols("a", y=40)), "op": "1"})
+        next_of(old, "saved")
+        other.send_json({"type": "add", "strokes": as_json(line_of_symbols("b", y=200)), "op": "2"})
+        next_of(other, "saved")
+        old.send_json({"type": "clear", "op": "3"})
+        next_of(old, "saved")
+    saved = client.get("/api/strokes/session-abc/page-1").json()["strokes"]
+    assert [stroke["id"] for stroke in saved] == ["b-0", "b-1", "b-2", "b-3"]
+
+
 def test_recognize_now_and_legacy_message_name(clean_state):
     with client.websocket_connect(URL) as ws:
         ws.receive_json()

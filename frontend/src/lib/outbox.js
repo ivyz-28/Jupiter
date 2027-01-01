@@ -36,8 +36,10 @@ export function markSent(storage, { op, type }) {
   if (type !== "remove") return;
   const change = read(storage, op);
   if (!change || change.sent) return;
+  const marked = { ...change, sent: true };
+  if (put(storage, op, marked)) return; // in one step: another tab may be reading it
   forget(storage, op); // makes room
-  put(storage, op, { ...change, sent: true });
+  put(storage, op, marked);
 }
 
 /**

@@ -124,8 +124,14 @@ export function usePage(sessionId, pageId) {
     const load = () => getPage(sessionId, pageId).then(
       (page) => {
         if (disposed) return;
+        const still = unsent(localStorage, sessionId, pageId); // another tab may have changed the page since
+        const sentElsewhere = waiting.current.some(({ op }) => !still.some((change) => change.op === op));
+        setWaiting(still);
+        if (sentElsewhere) { // perhaps after this copy of the page was read, which then misses it
+          load();
+          return;
+        }
         setLoaded(true);
-        setWaiting(unsent(localStorage, sessionId, pageId)); // another tab may have changed the page since
         const ids = (strokes) => strokes.map((stroke) => stroke.id).join();
         const now = applyUnsent(page.strokes, waiting.current);
         if (ids(now) !== ids(strokesRef.current)) commit(now); // the same ink keeps its PDF links
