@@ -52,7 +52,13 @@ function waitingUnder(storage, start) {
   return Array.from({ length: storage.length }, (_, i) => storage.key(i))
     .filter((key) => key?.startsWith(start))
     .sort()
-    .map((op) => ({ ...JSON.parse(storage.getItem(op)), op, kept: true }));
+    .map((op) => ({ ...JSON.parse(storage.getItem(op)), op, kept: true, found: true }));
+}
+
+/** Leaves out changes found here at the start that another tab has sent since: a
+ *  late repeat could undo what that tab did next (an erase, then its undo). */
+export function stillUnsent(storage, changes) {
+  return changes.filter((change) => !change.found || storage.getItem(change.op) !== null);
 }
 
 /** The saved page with the unsent changes made to it. */

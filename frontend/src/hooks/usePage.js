@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getHealth, getPage, pageSocketUrl, recognizePage, sendChange } from "../lib/api";
-import { applyUnsent, forget, keep, sendLeftovers, unsent } from "../lib/outbox";
+import { applyUnsent, forget, keep, sendLeftovers, stillUnsent, unsent } from "../lib/outbox";
 
 const EMPTY = { regions: [], results: [] };
+const STROKES_PER_MESSAGE = 50; // the backend's WebSocket refuses messages over 16 MB, and a full page can be more
 
 /**
  * One page of notes: its ink, the live link to the backend, and the latest
@@ -91,6 +92,7 @@ export function usePage(sessionId, pageId) {
         attempts = 0;
         setConnected(true);
         setError("");
+        setWaiting(stillUnsent(localStorage, waiting.current));
         waiting.current.forEach(send);
         send({ type: "recognize" });
         sendLeftovers(localStorage, sessionId, pageId, sendChange);
@@ -172,7 +174,9 @@ export function usePage(sessionId, pageId) {
       submit({ type: "remove", stroke_ids: [...ids] });
     } else {
       commit([...strokesRef.current, ...entry.removed]);
-      submit({ type: "add", strokes: entry.removed });
+      for (let i = 0; i < entry.removed.length; i += STROKES_PER_MESSAGE) {
+        submit({ type: "add", strokes: entry.removed.slice(i, i + STROKES_PER_MESSAGE) });
+      }
     }
   }, [commit, submit]);
 

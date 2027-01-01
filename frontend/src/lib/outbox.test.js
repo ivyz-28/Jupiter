@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { applyUnsent, forget, keep, sendLeftovers, unsent } from "./outbox.js";
+import { applyUnsent, forget, keep, sendLeftovers, stillUnsent, unsent } from "./outbox.js";
 
 function fakeStorage(limit = Infinity) {
   const items = new Map();
@@ -41,6 +41,16 @@ test("leftovers of pages that aren't open are sent in order, and kept if that fa
   assert.deepEqual(sent.map(([s, p, change]) => [s, p, change.type]), [["s", "page-2", "add"], ["s", "page-2", "remove"]]);
   assert.equal(unsent(storage, "s", "page-2").length, 0);
   assert.equal(unsent(storage, "s", "page-1").length, 1);
+});
+
+test("a change another tab has sent since is not sent again, but this tab's own always are", () => {
+  const storage = fakeStorage();
+  const erase = keep(storage, "s", "page-1", { type: "remove", stroke_ids: ["a"] }); // in the first tab
+  const second = unsent(storage, "s", "page-1");
+  assert.equal(stillUnsent(storage, second).length, 1);
+  forget(storage, erase.op);
+  assert.deepEqual(stillUnsent(storage, second), []);
+  assert.deepEqual(stillUnsent(storage, [erase]), [erase]);
 });
 
 test("a full storage is reported, not thrown", () => {
