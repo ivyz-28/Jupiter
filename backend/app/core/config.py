@@ -24,6 +24,7 @@ class Settings(BaseSettings):
 
     # --- Storage ---
     outputs_dir: Path = PROJECT_ROOT / "data" / "outputs"
+    pages_file: Path = PROJECT_ROOT / "data" / "pages.db"      # the handwriting itself; never commit it
     frontend_dist_dir: Path = PROJECT_ROOT / "frontend" / "dist"
 
     # --- Recognition ---

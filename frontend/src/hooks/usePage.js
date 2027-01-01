@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getHealth, getPage, pageSocketUrl, recognizePage } from "../lib/api";
+import { mergeStrokes } from "../lib/ink";
 
 const EMPTY = { regions: [], results: [] };
 
@@ -11,8 +12,9 @@ const EMPTY = { regions: [], results: [] };
  * The browser holds the ink. Every change is sent over the WebSocket as it
  * happens; whenever the socket (re)connects the whole page is sent again, so
  * a backend restart or a dropped Wi-Fi connection never loses what is on
- * screen. On first load the ink is fetched from the backend, so reloading the
- * tab brings the page back.
+ * screen. On first load the saved ink is fetched from the backend, and nothing
+ * is sent until that has worked: a sync makes the saved page match the screen,
+ * so syncing a page that never loaded would erase it.
  */
 export function usePage(sessionId, pageId) {
   const [strokes, setStrokes] = useState([]);
@@ -61,6 +63,11 @@ export function usePage(sessionId, pageId) {
       }
     };
 
+    const retry = (action) => {
+      retryTimer = setTimeout(action, Math.min(500 * 2 ** attempts, 5000));
+      attempts += 1;
+    };
+
     const connect = () => {
       socket = new WebSocket(pageSocketUrl(sessionId, pageId));
       socketRef.current = socket;
@@ -75,22 +82,23 @@ export function usePage(sessionId, pageId) {
         setConnected(false);
         setRecognizing(false);
         if (disposed) return;
-        retryTimer = setTimeout(connect, Math.min(500 * 2 ** attempts, 5000));
-        attempts += 1;
+        retry(connect);
       };
     };
 
-    // Bring back the page's ink (tab reload), then go live.
-    getPage(sessionId, pageId)
-      .then((page) => {
-        if (disposed || strokesRef.current.length > 0) return;
-        commit(page.strokes);
+    // Bring back the page's ink (tab reload, backend restart), then go live.
+    const load = () => getPage(sessionId, pageId).then(
+      (page) => {
+        if (disposed) return;
+        commit(mergeStrokes(page.strokes, strokesRef.current));
         setRecognition({ regions: page.regions, results: page.results });
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!disposed) connect();
-      });
+        connect();
+      },
+      () => {
+        if (!disposed) retry(load);
+      },
+    );
+    load();
 
     return () => {
       disposed = true;
