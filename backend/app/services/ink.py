@@ -67,7 +67,7 @@ def render_for_model(strokes: list[Stroke]) -> Image.Image:
 
 def render_in_colour(strokes: list[Stroke], *, scale: float = 2.0, margin: float = 24.0,
                      box: BoundingBox | None = None, max_side: int = 6000) -> Image.Image:
-    """The ink as the user drew it, on white. `scale` is pixels per CSS pixel."""
+    """The ink as the user drew it, on white. `scale` is pixels per page unit."""
     box = box or bounding_box(strokes)
     longest = max(box.width, box.height) + 2 * margin
     scale = min(scale, max_side / max(longest, 1.0))

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { boundingBox, newStrokeId, segmentWidth, strokeIsNear, strokePath, strokesAt } from "./ink.js";
+import { boundingBox, newStrokeId, pageSize, segmentWidth, strokeIsNear, strokePath, strokesAt } from "./ink.js";
 
 const stroke = (id, points, width = 2) => ({ id, width, color: "#000000", points: points.map(([x, y]) => ({ x, y, pressure: 0.5 })) });
 
@@ -34,6 +34,12 @@ test("bounding box and SVG path", () => {
   assert.deepEqual(boundingBox(strokes), { x0: -4, y0: 5, x1: 30, y1: 20 });
   assert.deepEqual(boundingBox([]), { x0: 0, y0: 0, x1: 0, y1: 0 });
   assert.equal(strokePath(strokes[0]), "M10.0 20.0L30.0 5.0");
+});
+
+test("a page has a fixed size, stretched only for older ink that lies outside it", () => {
+  assert.deepEqual(pageSize([]), { width: 816, height: 1056 });
+  assert.deepEqual(pageSize([stroke("a", [[10, 20], [816, 1056]])]), { width: 816, height: 1056 });
+  assert.deepEqual(pageSize([stroke("wide", [[10, 20], [1270, 40]])]), { width: 1270, height: 1056 });
 });
 
 test("stroke ids are unique and acceptable to the backend", () => {

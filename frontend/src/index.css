@@ -13,6 +13,7 @@
   --accent-soft: #4A6A8E;
   --grid-line: #DCE6EA;        /* graph-paper rules */
   --grid-line-major: #C3D2D9;
+  --desk: #F1EFE9;             /* behind the page */
   --seam: #B9AE8C;             /* kraft-tan perforation */
   --danger: #8C3B2E;
   --danger-wash: #F6E3DE;
@@ -88,7 +89,7 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--paper); border: 1.5px solid var(--ink); border-radius: 2px; cursor: pointer;
   touch-action: manipulation;
 }
-.btn:hover:not(:disabled):not(.is-active):not(.is-primary) { background: #F1EFE9; }
+.btn:hover:not(:disabled):not(.is-active):not(.is-primary) { background: var(--desk); }
 .btn.is-active { background: var(--ink); color: var(--paper); }
 .btn.is-primary { background: var(--accent); border-color: var(--accent); color: var(--paper); }
 .btn.is-primary:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent-soft); }
@@ -115,19 +116,22 @@ button, input, select { font: inherit; color: inherit; }
 .notice pre { margin: 6px 0 2px; max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: 10.5px; }
 
 /* ---------- original sheet ---------- */
-.write-pane {
-  position: relative; flex: 1; min-width: 0; min-height: 0;
+.write-pane { flex: 1; min-width: 0; min-height: 0; overflow: hidden scroll; overscroll-behavior: contain; background: var(--desk); }
+/* --unit is the size on screen of one page unit, so the rules scale with the ink */
+.page {
+  --rule: calc(28 * var(--unit)); --rule-major: calc(140 * var(--unit));
+  position: relative; box-shadow: 0 1px 0 var(--seam);
   background:
-    repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 28px),
-    repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 28px),
-    repeating-linear-gradient(0deg, var(--grid-line-major) 0 1px, transparent 1px 140px),
-    repeating-linear-gradient(90deg, var(--grid-line-major) 0 1px, transparent 1px 140px),
+    repeating-linear-gradient(180deg, var(--grid-line) 0 1px, transparent 1px var(--rule)),
+    repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px var(--rule)),
+    repeating-linear-gradient(180deg, var(--grid-line-major) 0 1px, transparent 1px var(--rule-major)),
+    repeating-linear-gradient(90deg, var(--grid-line-major) 0 1px, transparent 1px var(--rule-major)),
     var(--paper);
 }
 .write-canvas {
   position: absolute; inset: 0; width: 100%; height: 100%;
   cursor: crosshair;
-  /* The canvas owns every gesture: no scrolling, zooming or text selection under the pen. */
+  /* The canvas owns every gesture: no browser scrolling, zooming or text selection under the pen. */
   touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 .write-canvas.is-erasing { cursor: cell; }

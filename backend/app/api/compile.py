@@ -11,8 +11,8 @@ from app.services.latex_assembly import assemble_document
 
 router = APIRouter(prefix="/api/compile", tags=["compile"])
 
-# A diagram as wide as this many CSS pixels fills the text width of the PDF.
-FULL_WIDTH_PX = 900.0
+# A diagram as wide as the page (PAGE_WIDTH in frontend/src/lib/ink.js) fills the text width of the PDF.
+FULL_WIDTH_PX = 816.0
 
 
 @router.post("", response_model=CompileResult)

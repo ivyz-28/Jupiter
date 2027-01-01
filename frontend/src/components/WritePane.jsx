@@ -1,33 +1,46 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { drawSegment, drawStroke, newStrokeId, strokesAt } from "../lib/ink";
-import { pointFromEvent, samplesOf, toLocalPoint } from "../lib/pointerEvents";
+import { drawSegment, drawStroke, newStrokeId, pageSize, strokesAt } from "../lib/ink";
+import { pointFromEvent, samplesOf, toPagePoint } from "../lib/pointerEvents";
 
 const ERASER_RADIUS = 9; // CSS px
-const MIN_STEP = 0.4; // ignore samples closer than this to the previous one
+const MIN_STEP = 0.4; // page units: ignore samples closer than this to the previous one
+const PALM_MS = 500; // a touch this soon after the Pencil is the hand holding it
+const PEN_KEY = "jupiter-pen-seen";
 
 /**
- * The original sheet: graph paper with a canvas on top.
+ * The original sheet: a page of graph paper with a canvas on top, as wide as
+ * the pane and scrolled up and down.
  *
  * Ink lives in the `strokes` prop and is redrawn from it, so it survives
  * resizes and rotation, and erasing really removes strokes instead of
- * painting over them. Coordinates are CSS pixels; the canvas backing store
- * is scaled by devicePixelRatio so lines stay crisp on an iPad.
+ * painting over them. Coordinates are page units; the canvas backing store
+ * has the screen's own pixels so lines stay crisp on an iPad.
+ *
+ * The page scrolls itself: letting the browser do it would let the browser
+ * take over a pen stroke too. Once a Pencil has been used, one finger
+ * scrolls. Before that one finger draws and two scroll.
  */
 export default function WritePane({ strokes, tool, color, width, onStroke, onErase }) {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const strokesRef = useRef(strokes);
   const active = useRef(null); // the gesture in progress: { pointerId, stroke? , eraserAt? }
-  const penSeen = useRef(false);
+  const scroll = useRef(null); // the finger moving the page: { pointerId, y, top, speed, at }
+  const penSeen = useRef(localStorage.getItem(PEN_KEY) !== null);
+  const penAt = useRef(-Infinity); // when the Pencil last touched
+  const [paneWidth, setPaneWidth] = useState(0);
+  const size = useMemo(() => pageSize(strokes), [strokes]);
+  const { width: pageWidth, height: pageHeight } = size;
+  const unit = paneWidth / pageWidth; // CSS pixels per page unit
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-    const dpr = window.devicePixelRatio || 1;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+    const pixels = canvas.width / pageWidth;
+    ctx.setTransform(pixels, 0, 0, pixels, 0, 0);
+    ctx.clearRect(0, 0, pageWidth, pageHeight);
     for (const stroke of strokesRef.current) drawStroke(ctx, stroke);
     const gesture = active.current;
     if (gesture?.stroke) drawStroke(ctx, gesture.stroke);
@@ -35,10 +48,10 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
       ctx.lineWidth = 1;
       ctx.strokeStyle = "#8C3B2E";
       ctx.beginPath();
-      ctx.arc(gesture.eraserAt.x, gesture.eraserAt.y, ERASER_RADIUS, 0, 2 * Math.PI);
+      ctx.arc(gesture.eraserAt.x, gesture.eraserAt.y, ERASER_RADIUS / unit, 0, 2 * Math.PI);
       ctx.stroke();
     }
-  }, []);
+  }, [pageWidth, pageHeight, unit]);
 
   useEffect(() => {
     strokesRef.current = strokes;
@@ -46,26 +59,30 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
   }, [strokes, redraw]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
     const container = containerRef.current;
-    const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
-      const { width: w, height: h } = container.getBoundingClientRect();
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      redraw();
-    };
-    resize();
-    const observer = new ResizeObserver(resize);
+    const measure = () => setPaneWidth(container.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(container);
-    return () => observer.disconnect();
-  }, [redraw]);
+    return () => {
+      observer.disconnect();
+      scroll.current = null; // stop gliding
+    };
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(pageWidth * unit * dpr);
+    canvas.height = Math.round(pageHeight * unit * dpr);
+    redraw();
+  }, [pageWidth, pageHeight, unit, redraw]);
 
   const eraseAt = (event) => {
     const canvas = canvasRef.current;
-    const at = toLocalPoint(event, canvas);
+    const at = toPagePoint(event, canvas, size);
     active.current.eraserAt = at;
-    const hit = strokesAt(strokesRef.current, at.x, at.y, ERASER_RADIUS);
+    const hit = strokesAt(strokesRef.current, at.x, at.y, ERASER_RADIUS / unit);
     if (hit.length > 0) {
       const doomed = new Set(hit);
       strokesRef.current = strokesRef.current.filter((stroke) => !doomed.has(stroke.id));
@@ -74,28 +91,66 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
     redraw();
   };
 
+  /** Keep the page moving after a flick, slowing down. */
+  const glide = (from) => {
+    const step = (now) => {
+      if (scroll.current !== from) return; // touched again
+      from.top += from.speed * (now - from.at);
+      from.speed *= 0.997 ** (now - from.at);
+      from.at = now;
+      containerRef.current.scrollTop = from.top;
+      if (Math.abs(from.speed) > 0.02) requestAnimationFrame(step);
+      else scroll.current = null;
+    };
+    requestAnimationFrame(step);
+  };
+
   const onPointerDown = (event) => {
-    if (event.pointerType === "pen") penSeen.current = true;
-    // Once a Pencil has been used, fingers and palms resting on the screen don't draw.
-    if (event.pointerType === "touch" && penSeen.current) return;
+    if (event.pointerType === "pen") {
+      penSeen.current = true;
+      localStorage.setItem(PEN_KEY, "1");
+      penAt.current = performance.now();
+      scroll.current = null; // that touch was the palm
+    }
+    if (event.pointerType === "touch") {
+      if (active.current?.pen || performance.now() - penAt.current < PALM_MS) return;
+      if (penSeen.current || active.current) {
+        active.current = null; // a second finger: the first one wasn't drawing
+        redraw();
+        scroll.current = { pointerId: event.pointerId, y: event.clientY, top: containerRef.current.scrollTop, speed: 0, at: performance.now() };
+        return;
+      }
+      if (scroll.current) return;
+    }
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (active.current) return; // one gesture at a time
     const canvas = canvasRef.current;
     canvas.setPointerCapture(event.pointerId);
     event.preventDefault();
 
+    const pen = event.pointerType === "pen";
     if (tool === "eraser") {
-      active.current = { pointerId: event.pointerId };
+      active.current = { pointerId: event.pointerId, pen };
       eraseAt(event);
       return;
     }
     const startedAt = performance.now();
-    const stroke = { id: newStrokeId(), tool, color, width, points: [pointFromEvent(event, canvas, startedAt)] };
-    active.current = { pointerId: event.pointerId, stroke, startedAt };
+    const stroke = { id: newStrokeId(), tool, color, width, points: [pointFromEvent(event, canvas, size, startedAt)] };
+    active.current = { pointerId: event.pointerId, pen, stroke, startedAt };
     redraw();
   };
 
   const onPointerMove = (event) => {
+    const finger = scroll.current;
+    if (finger?.pointerId === event.pointerId) {
+      const { scrollHeight, clientHeight } = containerRef.current;
+      const top = Math.min(Math.max(finger.top + finger.y - event.clientY, 0), scrollHeight - clientHeight);
+      const now = performance.now();
+      const speed = (top - finger.top) / Math.max(now - finger.at, 1);
+      scroll.current = { ...finger, y: event.clientY, top, at: now, speed: 0.6 * finger.speed + 0.4 * speed };
+      containerRef.current.scrollTop = top;
+      return;
+    }
     const gesture = active.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     event.preventDefault();
@@ -107,7 +162,7 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
     const ctx = canvas.getContext("2d");
     const { points } = gesture.stroke;
     for (const sample of samplesOf(event)) {
-      const point = pointFromEvent(sample, canvas, gesture.startedAt);
+      const point = pointFromEvent(sample, canvas, size, gesture.startedAt);
       const last = points[points.length - 1];
       if (Math.hypot(point.x - last.x, point.y - last.y) < MIN_STEP) continue;
       points.push(point);
@@ -116,6 +171,14 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
   };
 
   const finish = (event, keep) => {
+    const finger = scroll.current;
+    if (finger?.pointerId === event.pointerId) {
+      const held = performance.now() - finger.at > 80; // stopped before letting go
+      scroll.current = { ...finger, pointerId: null, speed: held ? 0 : finger.speed, at: performance.now() };
+      glide(scroll.current);
+      return;
+    }
+    if (event.pointerType === "pen") penAt.current = performance.now();
     const gesture = active.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     active.current = null;
@@ -134,17 +197,19 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
 
   return (
     <section ref={containerRef} className="write-pane" aria-label="Writing area">
-      <canvas
-        ref={canvasRef}
-        className={`write-canvas ${tool === "eraser" ? "is-erasing" : ""}`}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={(event) => finish(event, true)}
-        onPointerCancel={(event) => finish(event, false)}
-      />
-      {strokes.length === 0 && (
-        <p className="write-hint">Write here. One expression per line, with a little space between lines.</p>
-      )}
+      <div className="page" style={{ height: pageHeight * unit, "--unit": `${unit}px` }}>
+        <canvas
+          ref={canvasRef}
+          className={`write-canvas ${tool === "eraser" ? "is-erasing" : ""}`}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={(event) => finish(event, true)}
+          onPointerCancel={(event) => finish(event, false)}
+        />
+        {strokes.length === 0 && (
+          <p className="write-hint">Write here. One expression per line, with a little space between lines.</p>
+        )}
+      </div>
     </section>
   );
 }

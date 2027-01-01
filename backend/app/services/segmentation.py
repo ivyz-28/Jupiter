@@ -24,7 +24,7 @@ from app.models.schemas import BoundingBox, Region, RegionKind, Stroke, Tool
 
 # A new line starts when the vertical gap exceeds this fraction of the typical symbol height...
 LINE_GAP_FRACTION = 0.4
-# ...clamped to this range (CSS pixels).
+# ...clamped to this range (page units).
 MIN_LINE_GAP = 8.0
 MAX_LINE_GAP = 40.0
 # A fraction bar is at least this many symbol heights wide...
@@ -34,7 +34,7 @@ FRACTION_BAR_MAX_FLATNESS = 0.25
 # ...and has ink no further than this many symbol heights above and below it.
 # (Measured on real handwriting: 0.6-0.8 above, 0.8-1.4 below.)
 FRACTION_REACH = 1.75
-# Sketch strokes closer than this (CSS pixels) belong to the same diagram.
+# Sketch strokes closer than this (page units) belong to the same diagram.
 DIAGRAM_JOIN_DISTANCE = 32.0
 
 

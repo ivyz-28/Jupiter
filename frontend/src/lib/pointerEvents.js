@@ -4,14 +4,18 @@
  * the mouse.
  */
 
-/** Position of a pointer event on the element, in CSS pixels. */
-export function toLocalPoint(event, element) {
+/** Position of a pointer event on a page of this size shown in the element, in page units. */
+export function toPagePoint(event, element, { width, height }) {
   const rect = element.getBoundingClientRect();
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  const unit = rect.width / width;
+  return {
+    x: Math.min(Math.max((event.clientX - rect.left) / unit, 0), width),
+    y: Math.min(Math.max((event.clientY - rect.top) / unit, 0), height),
+  };
 }
 
-export function pointFromEvent(event, element, strokeStartMs) {
-  const { x, y } = toLocalPoint(event, element);
+export function pointFromEvent(event, element, size, strokeStartMs) {
+  const { x, y } = toPagePoint(event, element, size);
   // Devices without pressure report 0.5 while in contact (0 for some); the
   // Pencil reports real values in 0..1.
   const pressure = event.pressure > 0 ? event.pressure : 0.5;

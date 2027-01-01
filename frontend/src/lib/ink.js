@@ -2,10 +2,19 @@
  * Ink geometry and drawing. No DOM or React in here, so it can be tested
  * with plain `node --test`.
  *
- * All coordinates are CSS pixels of the writing surface: the same numbers on
- * a laptop and on a high-density iPad screen, which is what the backend's
- * line splitting relies on.
+ * All coordinates are in page units, whatever size the page is shown at: the
+ * same ink has the same numbers on a laptop and on an iPad.
  */
+
+/** A page is US Letter, like the PDF, at 96 units per inch. */
+export const PAGE_WIDTH = 816;
+export const PAGE_HEIGHT = 1056;
+
+/** The page's size: fixed, but stretched to show ink from before it was, which could be anywhere. */
+export function pageSize(strokes) {
+  const { x1, y1 } = boundingBox(strokes);
+  return { width: Math.max(PAGE_WIDTH, x1), height: Math.max(PAGE_HEIGHT, y1) };
+}
 
 /** Width of a segment drawn with this pen at this pressure. A mouse reports 0.5. */
 export function segmentWidth(width, pressure) {

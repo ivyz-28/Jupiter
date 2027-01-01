@@ -3,8 +3,8 @@
 Every service speaks these types, so a stage can be swapped without touching
 the others.
 
-Coordinates are CSS pixels of the writing surface (device-independent: the
-frontend divides out devicePixelRatio), origin top-left.
+Coordinates are page units, origin top-left: a page is 816 x 1056 (US Letter at
+96 per inch) whatever size it is shown at.
 """
 from __future__ import annotations
 
