@@ -108,19 +108,6 @@ def remove_strokes(session_id: str, page_id: str, stroke_ids: list[str]) -> int:
         return removed
 
 
-def replace_strokes(session_id: str, page_id: str, strokes: list[Stroke]) -> None:
-    """Make the page's ink exactly `strokes` (used when a client re-syncs)."""
-    with _lock:
-        page = _page(session_id, page_id)
-        unique = list({s.id: s for s in strokes}.values())
-        if [s.id for s in unique] != [s.id for s in page.document.strokes]:
-            with _db() as db:
-                _delete_all(db, session_id, page_id)
-                _insert(db, session_id, page_id, unique)
-            page.document.strokes = unique
-            page.revision += 1
-
-
 def clear_page(session_id: str, page_id: str) -> None:
     with _lock:
         page = _page(session_id, page_id)

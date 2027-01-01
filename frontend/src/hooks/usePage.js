@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getHealth, getPage, pageSocketUrl, recognizePage } from "../lib/api";
-import { mergeStrokes } from "../lib/ink";
+import { applyUnsent, forget, keep, unsent } from "../lib/outbox";
 
 const EMPTY = { regions: [], results: [] };
 
@@ -9,12 +9,11 @@ const EMPTY = { regions: [], results: [] };
  * One page of notes: its ink, the live link to the backend, and the latest
  * recognition.
  *
- * The browser holds the ink. Every change is sent over the WebSocket as it
- * happens; whenever the socket (re)connects the whole page is sent again, so
- * a backend restart or a dropped Wi-Fi connection never loses what is on
- * screen. On first load the saved ink is fetched from the backend, and nothing
- * is sent until that has worked: a sync makes the saved page match the screen,
- * so syncing a page that never loaded would erase it.
+ * The backend holds the page; other tabs and devices may be changing it too,
+ * so this one only ever sends what was added or removed here, never the whole
+ * page. Each change is kept on this device until the backend confirms it is
+ * saved. Every time the link comes up, the saved page is fetched, the
+ * unconfirmed changes are made to it, and those are sent again.
  */
 export function usePage(sessionId, pageId) {
   const [strokes, setStrokes] = useState([]);
@@ -24,10 +23,12 @@ export function usePage(sessionId, pageId) {
   const [recognizing, setRecognizing] = useState(false);
   const [error, setError] = useState("");
   const [undoDepth, setUndoDepth] = useState(0);
+  const [onlyInTab, setOnlyInTab] = useState(false); // unsent ink that a reload would lose
 
   const strokesRef = useRef(strokes); // always the current ink, for socket callbacks
   const socketRef = useRef(null);
   const undoStack = useRef([]);
+  const waiting = useRef([]); // changes the backend hasn't confirmed, oldest first
 
   const commit = useCallback((next) => {
     strokesRef.current = next;
@@ -36,10 +37,22 @@ export function usePage(sessionId, pageId) {
 
   const send = useCallback((message) => {
     const socket = socketRef.current;
-    if (!socket || socket.readyState !== WebSocket.OPEN) return false; // re-synced on reconnect
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
     socket.send(JSON.stringify(message));
     return true;
   }, []);
+
+  const setWaiting = useCallback((changes) => {
+    waiting.current = changes;
+    setOnlyInTab(changes.some((change) => !change.kept));
+  }, []);
+
+  /** Send a change to the ink, or hold on to it until the link is back. */
+  const submit = useCallback((message) => {
+    const change = keep(localStorage, sessionId, pageId, message);
+    setWaiting([...waiting.current, change]);
+    send(change);
+  }, [send, setWaiting, sessionId, pageId]);
 
   useEffect(() => {
     let disposed = false;
@@ -51,6 +64,9 @@ export function usePage(sessionId, pageId) {
       const message = JSON.parse(event.data);
       if (message.type === "status") {
         setEngine(message.engine);
+      } else if (message.type === "saved") {
+        forget(localStorage, message.op);
+        setWaiting(waiting.current.filter((change) => change.op !== message.op));
       } else if (message.type === "recognizing") {
         setRecognizing(true);
       } else if (message.type === "recognition") {
@@ -75,22 +91,23 @@ export function usePage(sessionId, pageId) {
         attempts = 0;
         setConnected(true);
         setError("");
-        socket.send(JSON.stringify({ type: "sync", strokes: strokesRef.current }));
+        waiting.current.forEach(send);
+        send({ type: "recognize" });
       };
       socket.onmessage = onMessage;
       socket.onclose = () => {
         setConnected(false);
         setRecognizing(false);
         if (disposed) return;
-        retry(connect);
+        retry(load);
       };
     };
 
-    // Bring back the page's ink (tab reload, backend restart), then go live.
+    // Fetch the page as it is now, then go live.
     const load = () => getPage(sessionId, pageId).then(
       (page) => {
         if (disposed) return;
-        commit(mergeStrokes(page.strokes, strokesRef.current));
+        commit(applyUnsent(page.strokes, waiting.current));
         setRecognition({ regions: page.regions, results: page.results });
         connect();
       },
@@ -98,6 +115,7 @@ export function usePage(sessionId, pageId) {
         if (!disposed) retry(load);
       },
     );
+    setWaiting(unsent(localStorage, sessionId, pageId));
     load();
 
     return () => {
@@ -105,7 +123,7 @@ export function usePage(sessionId, pageId) {
       clearTimeout(retryTimer);
       if (socket) socket.close();
     };
-  }, [sessionId, pageId, commit]);
+  }, [sessionId, pageId, commit, send, setWaiting]);
 
   // While the model is still loading, keep asking until it is ready.
   useEffect(() => {
@@ -125,8 +143,8 @@ export function usePage(sessionId, pageId) {
   const addStroke = useCallback((stroke) => {
     commit([...strokesRef.current, stroke]);
     remember({ added: [stroke] });
-    send({ type: "add", strokes: [stroke] });
-  }, [commit, send]);
+    submit({ type: "add", strokes: [stroke] });
+  }, [commit, submit]);
 
   const eraseStrokes = useCallback((ids) => {
     const doomed = new Set(ids);
@@ -134,16 +152,14 @@ export function usePage(sessionId, pageId) {
     if (removed.length === 0) return;
     commit(strokesRef.current.filter((stroke) => !doomed.has(stroke.id)));
     remember({ removed });
-    send({ type: "remove", stroke_ids: removed.map((stroke) => stroke.id) });
-  }, [commit, send]);
+    submit({ type: "remove", stroke_ids: removed.map((stroke) => stroke.id) });
+  }, [commit, submit]);
 
   const clear = useCallback(() => {
     if (strokesRef.current.length === 0) return;
-    remember({ removed: strokesRef.current });
-    commit([]);
+    eraseStrokes(strokesRef.current.map((stroke) => stroke.id)); // not ink added elsewhere that isn't shown here
     setRecognition(EMPTY);
-    send({ type: "clear" });
-  }, [commit, send]);
+  }, [eraseStrokes]);
 
   const undo = useCallback(() => {
     const entry = undoStack.current.pop();
@@ -152,12 +168,12 @@ export function usePage(sessionId, pageId) {
     if (entry.added) {
       const ids = new Set(entry.added.map((stroke) => stroke.id));
       commit(strokesRef.current.filter((stroke) => !ids.has(stroke.id)));
-      send({ type: "remove", stroke_ids: [...ids] });
+      submit({ type: "remove", stroke_ids: [...ids] });
     } else {
       commit([...strokesRef.current, ...entry.removed]);
-      send({ type: "add", strokes: entry.removed });
+      submit({ type: "add", strokes: entry.removed });
     }
-  }, [commit, send]);
+  }, [commit, submit]);
 
   const recognizeNow = useCallback(async () => {
     if (send({ type: "recognize" })) return;
@@ -175,7 +191,7 @@ export function usePage(sessionId, pageId) {
   }, [send, sessionId, pageId]);
 
   return {
-    strokes, recognition, connected, engine, recognizing, error,
+    strokes, recognition, connected, engine, recognizing, error, onlyInTab,
     canUndo: undoDepth > 0,
     addStroke, eraseStrokes, clear, undo, recognizeNow,
   };

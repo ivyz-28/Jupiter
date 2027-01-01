@@ -49,7 +49,7 @@ def test_strokes_in_quick_succession_are_recognized_once(clean_state):
     assert len(clean_state.images) == 1
 
 
-def test_erase_clear_and_sync(clean_state):
+def test_erase_and_clear(clean_state):
     with client.websocket_connect(URL) as ws:
         ws.receive_json()
         ws.send_json({"type": "add", "strokes": as_json(line_of_symbols("a", y=40) + line_of_symbols("b", y=200))})
@@ -61,10 +61,30 @@ def test_erase_clear_and_sync(clean_state):
         ws.send_json({"type": "clear"})
         assert next_of(ws, "recognition")["results"] == []
 
-        # a reconnecting client re-sends its whole page
-        ws.send_json({"type": "sync", "strokes": as_json(line_of_symbols("c", y=40))})
-        update = next_of(ws, "recognition")
-        assert len(update["results"]) == 1 and set(update["regions"][0]["stroke_ids"]) == {f"c-{i}" for i in range(4)}
+
+def test_a_stale_tab_cannot_wipe_ink_written_elsewhere():
+    a, b = as_json(line_of_symbols("a", y=40)), as_json(line_of_symbols("b", y=200))
+    with client.websocket_connect(URL) as first, client.websocket_connect(URL) as second:
+        first.send_json({"type": "add", "strokes": a, "op": "1"})
+        assert next_of(first, "saved")["op"] == "1"
+        second.send_json({"type": "add", "strokes": b, "op": "2"})
+        assert next_of(second, "saved")["op"] == "2"
+        first.send_json({"type": "add", "strokes": a, "op": "1"})             # re-sent: the receipt was lost
+        assert next_of(first, "saved")["op"] == "1"
+        first.send_json({"type": "sync", "strokes": a, "op": "3"})            # an older client's whole page
+        next_of(first, "saved")
+        first.send_json({"type": "remove", "stroke_ids": ["a-0"], "op": "4"})
+        next_of(first, "saved")
+    saved = client.get("/api/strokes/session-abc/page-1").json()["strokes"]
+    assert [s["id"] for s in saved] == ["a-1", "a-2", "a-3", "b-0", "b-1", "b-2", "b-3"]
+
+
+def test_a_refused_change_is_not_reported_as_saved():
+    with client.websocket_connect(URL) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "add", "strokes": [{"id": "x", "points": []}], "op": "1"})
+        ws.send_json({"type": "dance", "op": "2"})
+        assert [ws.receive_json()["type"] for _ in range(2)] == ["error", "error"]
 
 
 def test_recognize_now_and_legacy_message_name(clean_state):

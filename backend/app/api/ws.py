@@ -1,19 +1,20 @@
 """The live connection for one page.
 
 Client -> server (JSON):
-  {"type": "sync",   "strokes": [...]}     make the page's ink exactly this (sent on connect)
-  {"type": "add",    "strokes": [...]}     new strokes
+  {"type": "add",    "strokes": [...]}     new strokes (ones already on the page are ignored)
   {"type": "remove", "stroke_ids": [...]}  erased strokes
   {"type": "clear"}                        empty the page
   {"type": "recognize"}                    run recognition now
 
 Server -> client:
+  {"type": "saved", "op": "..."}                                the change sent with this "op" is on disk
   {"type": "status", "engine": {...}}                           on connect
   {"type": "recognizing"}                                       a run has started
   {"type": "recognition", "regions": [...], "results": [...]}   a run has finished
   {"type": "error", "message": "..."}
 
-After ink changes the server waits for a short pause in the writing and then
+A client never sends its whole page to replace the saved one: it may be out of
+date. After ink changes the server waits for a short pause in the writing and then
 runs recognition by itself; "recognize" skips the wait.
 """
 from __future__ import annotations
@@ -53,15 +54,13 @@ async def page_socket(websocket: WebSocket, session_id: str, page_id: str):
                 continue
             kind = message.get("type") if isinstance(message, dict) else None
             try:
-                if kind in ("add", "strokes"):      # "strokes" = name used by older clients
+                # "strokes" and "sync" (its whole page, on connect) are what older clients send
+                if kind in ("add", "strokes", "sync"):
                     store.add_strokes(session_id, page_id, _strokes.validate_python(message.get("strokes", [])))
                     channel.schedule(debounce)
                 elif kind == "remove":
                     store.remove_strokes(session_id, page_id, _ids.validate_python(message.get("stroke_ids", [])))
                     channel.schedule(debounce)
-                elif kind == "sync":
-                    store.replace_strokes(session_id, page_id, _strokes.validate_python(message.get("strokes", [])))
-                    channel.schedule(0)
                 elif kind == "clear":
                     store.clear_page(session_id, page_id)
                     channel.schedule(0)
@@ -69,6 +68,9 @@ async def page_socket(websocket: WebSocket, session_id: str, page_id: str):
                     channel.schedule(0)
                 else:
                     await websocket.send_json({"type": "error", "message": f"Unknown message type: {kind!r}"})
+                    continue
+                if "op" in message:
+                    await websocket.send_json({"type": "saved", "op": message["op"]})
             except ValidationError as exc:
                 await websocket.send_json({"type": "error", "message": f"Invalid {kind} message: {exc.errors()[0]['msg']}"})
     except WebSocketDisconnect:

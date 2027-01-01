@@ -80,12 +80,6 @@ export function strokePath(stroke) {
   return stroke.points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("");
 }
 
-/** The saved page plus any ink drawn here before it could be loaded. */
-export function mergeStrokes(saved, local) {
-  const known = new Set(saved.map((stroke) => stroke.id));
-  return [...saved, ...local.filter((stroke) => !known.has(stroke.id))];
-}
-
 let counter = 0;
 export function newStrokeId() {
   counter += 1;

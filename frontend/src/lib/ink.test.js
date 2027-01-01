@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { boundingBox, mergeStrokes, newStrokeId, segmentWidth, strokeIsNear, strokePath, strokesAt } from "./ink.js";
+import { boundingBox, newStrokeId, segmentWidth, strokeIsNear, strokePath, strokesAt } from "./ink.js";
 
 const stroke = (id, points, width = 2) => ({ id, width, color: "#000000", points: points.map(([x, y]) => ({ x, y, pressure: 0.5 })) });
 
@@ -34,12 +34,6 @@ test("bounding box and SVG path", () => {
   assert.deepEqual(boundingBox(strokes), { x0: -4, y0: 5, x1: 30, y1: 20 });
   assert.deepEqual(boundingBox([]), { x0: 0, y0: 0, x1: 0, y1: 0 });
   assert.equal(strokePath(strokes[0]), "M10.0 20.0L30.0 5.0");
-});
-
-test("ink drawn before the saved page arrives is added to it, not swapped for it", () => {
-  const [a, b, c] = ["a", "b", "c"].map((id) => stroke(id, [[0, 0]]));
-  assert.deepEqual(mergeStrokes([a, b], [b, c]), [a, b, c]);
-  assert.deepEqual(mergeStrokes([a], []), [a]);
 });
 
 test("stroke ids are unique and acceptable to the backend", () => {

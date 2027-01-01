@@ -26,8 +26,6 @@ def test_every_kind_of_change_survives_a_restart():
     assert after_restart() == ["a-0", "a-2", "a-3"]
     store.add_strokes(S, P, [a[1]])                                # undo of an erase
     assert after_restart() == ["a-0", "a-2", "a-3", "a-1"]
-    store.replace_strokes(S, P, b + a[:1])
-    assert after_restart() == ["b-0", "b-1", "b-2", "b-3", "a-0"]
     store.clear_page(S, P)
     assert after_restart() == []
     assert after_restart(page="page-2") == [s.id for s in b]       # other pages are untouched
@@ -38,8 +36,7 @@ def test_a_failed_save_raises_and_leaves_the_page_as_it_was():
     a, b = line_of_symbols("a", y=40), line_of_symbols("b", y=200)
     store.add_strokes(S, P, a)
     store._db().execute("PRAGMA query_only = ON")                  # stands in for a full disk
-    for change in (lambda: store.add_strokes(S, P, b), lambda: store.replace_strokes(S, P, b),
-                   lambda: store.remove_strokes(S, P, ["a-0"]), lambda: store.clear_page(S, P)):
+    for change in (lambda: store.add_strokes(S, P, b), lambda: store.remove_strokes(S, P, ["a-0"]), lambda: store.clear_page(S, P)):
         with pytest.raises(sqlite3.OperationalError):
             change()
         assert store.get_page(S, P).strokes == a
