@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { getNotebooks, saveNotebook, sendChange } from "../lib/api";
+import { getNotebooks, saveNotebook, sendChanges } from "../lib/api";
 import { sendLeftovers, sendNames } from "../lib/outbox";
 import { DEFAULT_NAME, REFRESH_MS } from "./Notebook";
 
@@ -34,7 +34,7 @@ export default function NotebookList() {
     let timer;
     const load = async () => {
       try {
-        await sendLeftovers(localStorage, null, null, sendChange);
+        await sendLeftovers(localStorage, null, null, sendChanges);
         await sendNames(localStorage, saveNotebook);
         const found = await carryOverTitle(await getNotebooks());
         if (!disposed) {

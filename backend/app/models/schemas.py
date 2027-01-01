@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -78,6 +78,14 @@ class StrokeBatch(BaseModel):
 
 class StrokeIds(BaseModel):
     stroke_ids: list[str]
+
+
+class StrokeChange(BaseModel):
+    """An "add" or "remove" message of the WebSocket."""
+    type: Literal["add", "remove"]
+    op: str
+    strokes: list[Stroke] = []
+    stroke_ids: list[str] = []
 
 
 class RegionKind(str, Enum):

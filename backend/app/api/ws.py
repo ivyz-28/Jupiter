@@ -62,23 +62,16 @@ async def page_socket(websocket: WebSocket, session_id: str, page_id: str):
                 continue
             kind = message.get("type") if isinstance(message, dict) else None
             op = str(message["op"]) if kind and "op" in message else None
-            if op in channel.saved_ops:             # a repeat, perhaps late from a link the client gave up: it could undo newer changes
-                client.send({"type": "saved", "op": op})
-                continue
             try:
                 # "strokes" and "sync" (its whole page, on connect) are what older clients send
                 if kind in ("add", "strokes", "sync"):
                     strokes = _strokes.validate_python(message.get("strokes", []))
-                    store.add_strokes(session_id, page_id, strokes)
-                    channel.changed({"type": "add", "strokes": [s.model_dump(mode="json") for s in strokes]}, by=client)
+                    channel.add(strokes, op, by=client)
                     sent.update(stroke.id for stroke in strokes)
                 elif kind == "remove":
-                    ids = _ids.validate_python(message.get("stroke_ids", []))
-                    store.remove_strokes(session_id, page_id, ids)
-                    channel.changed({"type": "remove", "stroke_ids": ids}, by=client)
+                    channel.remove(_ids.validate_python(message.get("stroke_ids", [])), op, by=client)
                 elif kind == "clear":
-                    store.remove_strokes(session_id, page_id, list(sent))   # not newer ink from another tab
-                    channel.changed({"type": "remove", "stroke_ids": list(sent)}, by=client)
+                    channel.remove(list(sent), op, by=client)               # not newer ink from another tab
                 elif kind == "recognize":
                     channel.schedule(0)
                 elif kind == "load":
@@ -88,7 +81,6 @@ async def page_socket(websocket: WebSocket, session_id: str, page_id: str):
                     client.send({"type": "error", "message": f"Unknown message type: {kind!r}"})
                     continue
                 if op:
-                    channel.saved_ops.add(op)
                     client.send({"type": "saved", "op": op})
             except ValidationError as exc:
                 client.send({"type": "error", "message": f"Invalid {kind} message: {exc.errors()[0]['msg']}"})

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getHealth, getPage, pageSocketUrl, recognizePage, sendChange } from "../lib/api";
+import { getHealth, getPage, pageSocketUrl, recognizePage, sendChanges } from "../lib/api";
 import { anyOnlyHere, applyUnsent, forget, keep, markSent, sendLeftovers, takeBack, unsent } from "../lib/outbox";
 
 const EMPTY = { regions: [], results: [] };
@@ -132,13 +132,15 @@ export function usePage(sessionId, pageId) {
     const connect = () => {
       socket = new WebSocket(pageSocketUrl(sessionId, pageId));
       socketRef.current = socket;
+      link.timer = setTimeout(link.onSilence, ANSWER_MS);
       socket.onopen = () => {
+        clearTimeout(link.timer);
         attempts = 0;
         setConnected(true);
         setError("");
         sendWaiting();
         send({ type: "recognize" });
-        sendLeftovers(localStorage, sessionId, pageId, sendChange);
+        sendLeftovers(localStorage, sessionId, pageId, sendChanges);
       };
       socket.onmessage = onMessage;
       socket.onclose = onClose;

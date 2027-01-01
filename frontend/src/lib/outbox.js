@@ -60,7 +60,7 @@ export function forget(storage, op) {
 
 export const anyOnlyHere = () => onlyHere.size > 0;
 
-const CHANGES_PER_REQUEST = 50;
+const PER_REQUEST = 50; // changes, and about as many strokes
 const pageOf = (op) => op.slice(PREFIX.length, op.lastIndexOf("/")); // "session/page"
 let sending = Promise.resolve();
 
@@ -79,15 +79,17 @@ async function sendAll(storage, openSessionId, openPageId, send) {
   const changes = waitingUnder(storage, PREFIX).filter((change) => pageOf(change.op) !== `${openSessionId}/${openPageId}`);
   while (changes.length > 0) {
     const page = pageOf(changes[0].op);
-    const batch = [changes.shift()];
-    while (batch[0].type === "add" && batch.length < CHANGES_PER_REQUEST
-      && changes[0]?.type === "add" && pageOf(changes[0].op) === page) batch.push(changes.shift());
+    const batch = [];
+    let strokes = 0;
+    while (changes.length > 0 && pageOf(changes[0].op) === page && batch.length < PER_REQUEST && strokes < PER_REQUEST) {
+      strokes += changes[0].strokes?.length ?? 0;
+      batch.push(changes.shift());
+    }
     const still = batch.filter(({ op }) => storage.getItem(op) !== null || onlyHere.has(op)); // not sent by its own tab meanwhile
     if (still.length === 0) continue;
-    const change = still[0].type === "add" ? { type: "add", strokes: still.flatMap(({ strokes }) => strokes) } : still[0];
-    markSent(storage, still[0]);
+    still.forEach((change) => markSent(storage, change));
     try {
-      await send(...page.split("/"), change);
+      await send(...page.split("/"), still);
     } catch {
       return;
     }

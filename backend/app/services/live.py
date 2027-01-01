@@ -13,7 +13,8 @@ import logging
 from fastapi import WebSocket
 
 from app.core.config import settings
-from app.services import pipeline
+from app.models.schemas import Stroke
+from app.services import pipeline, store
 
 logger = logging.getLogger("jupiter.live")
 
@@ -42,7 +43,7 @@ class PageChannel:
         self.session_id = session_id
         self.page_id = page_id
         self.clients: set[Client] = set()
-        self.saved_ops: set[str] = set()        # the "op" of every change made, as some are sent twice
+        self.saved_ops: set[str] = set()        # the "op" of every change made
         self._deadline = 0.0
         self._task: asyncio.Task | None = None
 
@@ -51,8 +52,25 @@ class PageChannel:
             if client is not but:
                 client.send(message)
 
-    def changed(self, message: dict, by: Client | None = None) -> None:
-        """The ink has changed: tell everyone but the client who did it, and read it again after a pause."""
+    # Every change to the ink goes through these two. One with an "op" is made only once: a client sends it again
+    # if no answer came, and the first copy can still arrive after that, when it would undo newer changes.
+
+    def add(self, strokes: list[Stroke], op: str | None = None, by: Client | None = None) -> None:
+        if op in self.saved_ops:
+            return
+        store.add_strokes(self.session_id, self.page_id, strokes)
+        self._changed({"type": "add", "strokes": [s.model_dump(mode="json") for s in strokes]}, op, by)
+
+    def remove(self, stroke_ids: list[str], op: str | None = None, by: Client | None = None) -> None:
+        if op in self.saved_ops:
+            return
+        store.remove_strokes(self.session_id, self.page_id, stroke_ids)
+        self._changed({"type": "remove", "stroke_ids": stroke_ids}, op, by)
+
+    def _changed(self, message: dict, op: str | None, by: Client | None) -> None:
+        """Tell everyone but the client who did it, and read the ink again after a pause."""
+        if op is not None:
+            self.saved_ops.add(op)
         self.broadcast(message, but=by)
         if self.clients:
             self.schedule(settings.recognition_debounce_seconds)

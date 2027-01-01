@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { usePage } from "../hooks/usePage";
-import { compileNotes, compiledPdfUrl, handwritingPngUrl, sendChange, texSourceUrl } from "../lib/api";
+import { compileNotes, compiledPdfUrl, handwritingPngUrl, sendChanges, texSourceUrl } from "../lib/api";
 import { anyUnsent, sendLeftovers } from "../lib/outbox";
 import DuplicatePane from "./DuplicatePane";
 import PerforationSeam from "./PerforationSeam";
@@ -34,7 +34,7 @@ export default function Sheet({
     setCompileError("");
     try {
       sendWaiting();
-      await sendLeftovers(localStorage, sessionId, pageId(pageNumber), sendChange);
+      await sendLeftovers(localStorage, sessionId, pageId(pageNumber), sendChanges);
       const giveUp = Date.now() + COMPILE_WAIT_MS;
       while (anyUnsent(localStorage, sessionId)) {
         if (Date.now() > giveUp) throw new Error("Some ink hasn't reached the backend yet, so the PDF would miss it. Try again in a moment.");

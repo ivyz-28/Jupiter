@@ -111,14 +111,19 @@ def test_each_change_reaches_the_other_tabs_in_order(monkeypatch):
             assert other_page.receive_json()["type"] == "page"                # nothing from page 1 came first
 
 
-def test_a_late_repeat_of_a_change_does_not_undo_newer_ones():
+@pytest.mark.parametrize("page_was_turned", [False, True])
+def test_a_late_repeat_of_a_change_does_not_undo_newer_ones(page_was_turned, monkeypatch):
+    monkeypatch.setattr(settings, "preload_model", False)
     a = as_json(line_of_symbols("a", y=40))
-    with client.websocket_connect(URL) as dying, client.websocket_connect(URL) as new:
-        new.send_json({"type": "add", "strokes": a, "op": "1"})
-        new.send_json({"type": "remove", "stroke_ids": ["a-0"], "op": "2"})
-        new.send_json({"type": "add", "strokes": a[:1], "op": "3"})             # the erase undone
-        for _ in range(3):
-            next_of(new, "saved")
+    changes = [{"type": "add", "strokes": a, "op": "1"}, {"type": "remove", "stroke_ids": ["a-0"], "op": "2"},
+               {"type": "add", "strokes": a[:1], "op": "3"}]                    # the erase undone
+    with TestClient(app) as app_, app_.websocket_connect(URL) as dying, app_.websocket_connect(URL) as new:
+        if page_was_turned:
+            assert app_.post("/api/strokes/session-abc/page-1/changes", json=changes).status_code == 204
+        else:
+            for change in changes:
+                new.send_json(change)
+                next_of(new, "saved")
         dying.send_json({"type": "remove", "stroke_ids": ["a-0"], "op": "2"})
         assert next_of(dying, "saved")["op"] == "2"
     saved = client.get("/api/strokes/session-abc/page-1").json()["strokes"]

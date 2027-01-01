@@ -42,18 +42,18 @@ test("leftovers of pages that aren't open are sent in order, and kept if that fa
   assert.equal(unsent(storage, "s", "page-2").length, 2);
   const sent = [];
   await sendLeftovers(storage, "s", "page-1", async (...args) => sent.push(args));
-  assert.deepEqual(sent.map(([s, p, change]) => [s, p, change.type]), [["s", "page-2", "add"], ["s", "page-2", "remove"]]);
+  assert.deepEqual(sent.map(([s, p, changes]) => [s, p, changes.map(({ type }) => type)]), [["s", "page-2", ["add", "remove"]]]);
   assert.equal(unsent(storage, "s", "page-2").length, 0);
   assert.equal(unsent(storage, "s", "page-1").length, 1);
 });
 
 test("a leftover its own tab sends meanwhile is not repeated", async () => {
   const storage = fakeStorage();
-  keep(storage, "s", "page-2", { type: "add", strokes: [a] });
+  keep(storage, "s", "page-2", { type: "add", strokes: Array(50).fill(a) }); // as much as one request takes
   const erase = keep(storage, "s", "page-2", { type: "remove", stroke_ids: ["a"] });
   const sent = [];
-  await sendLeftovers(storage, "s", "page-1", async (_s, _p, change) => {
-    sent.push(change.type);
+  await sendLeftovers(storage, "s", "page-1", async (_s, _p, changes) => {
+    sent.push(...changes.map(({ type }) => type));
     forget(storage, erase.op);
   });
   assert.deepEqual(sent, ["add"]);
@@ -81,7 +81,7 @@ test("a change that doesn't fit in the storage is still there when its page is o
   assert.ok(!anyOnlyHere());
 });
 
-test("leftovers that only this tab holds are sent too, adds together, and an erase after its add", async () => {
+test("leftovers that only this tab holds are sent too, in one request for each page, with the key that stops a repeat", async () => {
   const storage = fakeStorage(1);
   keep(storage, "s", "page-2", { type: "add", strokes: [a] });
   keep(storage, "s", "page-2", { type: "add", strokes: [b] });
@@ -89,8 +89,11 @@ test("leftovers that only this tab holds are sent too, adds together, and an era
   keep(storage, "s", "page-3", { type: "add", strokes: [c] });
   assert.ok(anyUnsent(storage, "s"));
   const sent = [];
-  await sendLeftovers(storage, "s", "page-1", async (_s, page, { strokes, stroke_ids }) => sent.push([page, strokes ?? stroke_ids]));
-  assert.deepEqual(sent, [["page-2", [a, b]], ["page-2", ["a"]], ["page-3", [c]]]);
+  await sendLeftovers(storage, "s", "page-1", async (_s, page, changes) => {
+    assert.ok(changes.every(({ op }) => op.startsWith(`jupiter-unsent/s/${page}/`)));
+    sent.push([page, changes.map(({ strokes, stroke_ids }) => strokes ?? stroke_ids)]);
+  });
+  assert.deepEqual(sent, [["page-2", [[a], [b], ["a"]]], ["page-3", [[c]]]]);
   assert.ok(!anyOnlyHere() && !anyUnsent(storage, "s"));
 });
 

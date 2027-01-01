@@ -13,13 +13,27 @@ const { protocol, hostname, host } = window.location;
 export const API_BASE = import.meta.env.DEV ? `${protocol}//${hostname}:${DEV_BACKEND_PORT}` : `${protocol}//${host}`;
 export const WS_BASE = API_BASE.replace(/^http/, "ws");
 
-async function request(path, options) {
-  let response;
+const UNREACHABLE = "Can't reach the backend. Is it running?";
+
+/** On a link that has died a request can wait for ever: give up `patience` ms after the last sign of life. */
+async function request(path, { patience = 10000, ...options } = {}) {
+  const giveUp = new AbortController();
+  let timer = setTimeout(() => giveUp.abort(), patience);
   try {
-    response = await fetch(`${API_BASE}${path}`, options);
-  } catch {
-    throw new Error("Can't reach the backend. Is it running?");
+    const response = await fetch(`${API_BASE}${path}`, { ...options, signal: giveUp.signal });
+    clearTimeout(timer);
+    timer = setTimeout(() => giveUp.abort(), 60000); // a full page is many megabytes
+    return await answer(response);
+  } catch (failure) {
+    throw failure instanceof BackendError ? failure : new Error(UNREACHABLE);
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+class BackendError extends Error {}
+
+async function answer(response) {
   if (!response.ok) {
     let detail = response.statusText;
     try {
@@ -28,27 +42,25 @@ async function request(path, options) {
     } catch {
       /* not JSON: keep the status text */
     }
-    throw new Error(detail);
+    throw new BackendError(detail);
   }
   return response.status === 204 ? null : response.json();
 }
 
+const WORKING = 600000; // the model and LaTeX can take minutes
 const json = (body) => ({ headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-const postJson = (path, body) => request(path, { method: "POST", ...json(body) });
+const postJson = (path, body, patience) => request(path, { method: "POST", patience, ...json(body) });
 
 export const getHealth = () => request("/api/health");
 export const getPage = (sessionId, pageId) => request(`/api/strokes/${sessionId}/${pageId}`);
-export const recognizePage = (sessionId, pageId) => request(`/api/recognize/${sessionId}/${pageId}`, { method: "POST" });
+export const recognizePage = (sessionId, pageId) => request(`/api/recognize/${sessionId}/${pageId}`, { method: "POST", patience: WORKING });
 export const getNotebooks = () => request("/api/notebooks");
 export const saveNotebook = (id, name) => request(`/api/notebooks/${id}`, { method: "PUT", ...json({ name }) });
 export const extendNotebook = (id, pages) => request(`/api/notebooks/${id}/pages`, { method: "PUT", ...json({ pages }) });
 /** The same changes the WebSocket takes, for a page that isn't open. */
-export const sendChange = (sessionId, pageId, { type, strokes, stroke_ids }) =>
-  type === "add"
-    ? postJson("/api/strokes/ingest", { session_id: sessionId, page_id: pageId, strokes })
-    : postJson(`/api/strokes/${sessionId}/${pageId}/remove`, { stroke_ids });
+export const sendChanges = (sessionId, pageId, changes) => postJson(`/api/strokes/${sessionId}/${pageId}/changes`, changes, 30000);
 export const compileNotes = (sessionId, pageIds, title, author = "") =>
-  postJson("/api/compile", { session_id: sessionId, page_ids: pageIds, title, author });
+  postJson("/api/compile", { session_id: sessionId, page_ids: pageIds, title, author }, WORKING);
 
 export const pageSocketUrl = (sessionId, pageId) => `${WS_BASE}/ws/${sessionId}/${pageId}`;
 export const handwritingPngUrl = (sessionId, pageId) => `${API_BASE}/api/export/${sessionId}/${pageId}/handwriting.png`;
