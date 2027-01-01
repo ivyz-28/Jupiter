@@ -23,7 +23,8 @@ which only looks for it at startup.
 
 ## 2. Add the model
 
-Put the checkpoint folder in `models/`:
+The model is about 2.2 GB, too big for this repository, and isn't available to
+download yet. If you have a copy, put its folder in `models/`:
 
 ```
 models/trocr-large-finetuned-math-captions/      config.json, model.safetensors, tokenizer files, ...

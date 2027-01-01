@@ -1,5 +1,3 @@
-<p align="center"><img src="frontend/public/favicon.svg" alt="Jupiter app icon: a handwritten stroke on graph paper beside typeset lines on yellow paper" width="128"></p>
-
 <h1 align="center">Jupiter</h1>
 
 <p align="center"><b>Your handwritten maths, typeset in LaTeX while you write.</b><br>
@@ -48,8 +46,10 @@ Jupiter runs on your own computer, and you open it in a browser.
    cd ..
    ```
 
-3. **Add the model.** Put its folder in `models/`. The model isn't in this repository. Without it
-   Jupiter still opens, but every line shows as □. [Where the files go](docs/getting-started.md#2-add-the-model).
+3. **Add the model.** Jupiter reads handwriting with its own fine-tuned model. It's about 2.2 GB, too
+   big for this repository, and **isn't available to download yet**. If you have a copy, put its folder
+   in `models/`. Without it Jupiter still opens, but every line shows as □.
+   [Where the files go](docs/getting-started.md#2-add-the-model).
 4. **Install a LaTeX engine**, which makes the PDFs. On a Mac: `brew install tectonic`.
 5. **Start it.**
 
