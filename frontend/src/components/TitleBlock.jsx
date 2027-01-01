@@ -1,0 +1,40 @@
+/** A stamped drawing title block in place of an app header. */
+export default function TitleBlock({ title, onTitleChange, sessionId, pageId, connected, engine }) {
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <header className="title-block">
+      <div className="brand">
+        <div className="wordmark">Jupiter</div>
+        <div className="tagline">handwritten → LaTeX, live</div>
+      </div>
+      <label className="field field-title">
+        <span className="field-label">Title</span>
+        <input className="title-input" value={title} maxLength={120} placeholder="Untitled Notes"
+          onChange={(event) => onTitleChange(event.target.value)} />
+      </label>
+      <div className="fields">
+        <Field label="Session" value={sessionId.replace(/^session-/, "")} />
+        <Field label="Page" value={pageId.replace(/^page-/, "")} />
+        <Field label="Date" value={today} />
+        <Field label="Engine" value={engineLabel(engine)} tone={engine?.state === "stub" ? "bad" : undefined} />
+        <Field label="Link" value={connected ? "Live" : "Offline"} tone={connected ? "good" : "bad"} />
+      </div>
+    </header>
+  );
+}
+
+function engineLabel(engine) {
+  if (!engine) return "—";
+  if (engine.state === "loading") return "Loading";
+  if (engine.state === "stub") return "None";
+  return engine.device ? `${engine.engine} · ${engine.device}` : engine.engine;
+}
+
+function Field({ label, value, tone }) {
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <span className={`field-value ${tone ? `is-${tone}` : ""}`}>{value}</span>
+    </div>
+  );
+}

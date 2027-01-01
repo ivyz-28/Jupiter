@@ -1,0 +1,139 @@
+"""The live WebSocket path, end to end with the scripted recognizer."""
+import threading
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.services import recognition
+
+from .conftest import FakeRecognizer, as_json, line_of_symbols
+
+client = TestClient(app)
+URL = "/ws/session-abc/page-1"
+
+
+def next_of(ws, kind):
+    """Next message of the given type (skipping others)."""
+    for _ in range(20):
+        message = ws.receive_json()
+        if message["type"] == kind:
+            return message
+    raise AssertionError(f"no {kind} message")
+
+
+def test_status_is_sent_on_connect():
+    with client.websocket_connect(URL) as ws:
+        status = ws.receive_json()
+        assert status["type"] == "status" and status["engine"]["engine"] == "fake"
+
+
+def test_writing_triggers_recognition_after_a_pause(clean_state):
+    clean_state.answers = ["$a+b$"]
+    with client.websocket_connect(URL) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "add", "strokes": as_json(line_of_symbols("a", y=40))})
+        assert next_of(ws, "recognizing")
+        update = next_of(ws, "recognition")
+        assert update["current"] is True
+        assert [r["latex"] for r in update["results"]] == ["a+b"]
+        assert "strokes" not in update                        # the client already has its ink
+
+
+def test_strokes_in_quick_succession_are_recognized_once(clean_state):
+    with client.websocket_connect(URL) as ws:
+        ws.receive_json()
+        for stroke in line_of_symbols("a", y=40, count=6):
+            ws.send_json({"type": "add", "strokes": as_json([stroke])})
+        update = next_of(ws, "recognition")
+        assert len(update["regions"]) == 1 and len(update["regions"][0]["stroke_ids"]) == 6
+    assert len(clean_state.images) == 1
+
+
+def test_erase_clear_and_sync(clean_state):
+    with client.websocket_connect(URL) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "add", "strokes": as_json(line_of_symbols("a", y=40) + line_of_symbols("b", y=200))})
+        assert len(next_of(ws, "recognition")["results"]) == 2
+
+        ws.send_json({"type": "remove", "stroke_ids": [f"b-{i}" for i in range(4)]})
+        assert len(next_of(ws, "recognition")["results"]) == 1
+
+        ws.send_json({"type": "clear"})
+        assert next_of(ws, "recognition")["results"] == []
+
+        # a reconnecting client re-sends its whole page
+        ws.send_json({"type": "sync", "strokes": as_json(line_of_symbols("c", y=40))})
+        update = next_of(ws, "recognition")
+        assert len(update["results"]) == 1 and set(update["regions"][0]["stroke_ids"]) == {f"c-{i}" for i in range(4)}
+
+
+def test_recognize_now_and_legacy_message_name(clean_state):
+    with client.websocket_connect(URL) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "strokes", "strokes": as_json(line_of_symbols("a", y=40))})     # old client
+        next_of(ws, "recognition")
+        ws.send_json({"type": "recognize"})
+        assert len(next_of(ws, "recognition")["results"]) == 1
+    assert len(clean_state.images) == 1                       # the second run came from the cache
+
+
+def test_bad_messages_get_an_error_and_the_socket_stays_open():
+    with client.websocket_connect(URL) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "dance"})
+        assert "Unknown message type" in next_of(ws, "error")["message"]
+        ws.send_json({"type": "add", "strokes": [{"id": "x", "points": []}]})
+        assert "Invalid add message" in next_of(ws, "error")["message"]
+        ws.send_text("not json")
+        assert "JSON" in next_of(ws, "error")["message"]
+        ws.send_json({"type": "recognize"})
+        assert next_of(ws, "recognition")["results"] == []
+
+
+def test_a_recognizer_crash_is_reported_not_fatal(clean_state):
+    class Exploding(FakeRecognizer):
+        def recognize_image(self, image):
+            raise RuntimeError("out of memory")
+    recognition.set_recognizer(Exploding())
+    with client.websocket_connect(URL) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "add", "strokes": as_json(line_of_symbols("a", y=40))})
+        assert "out of memory" in next_of(ws, "error")["message"]
+        recognition.set_recognizer(clean_state)
+        ws.send_json({"type": "recognize"})
+        assert len(next_of(ws, "recognition")["results"]) == 1
+
+
+def test_ink_written_while_the_model_is_busy_is_received_and_then_recognized(clean_state):
+    """The model must not block the server: strokes sent during a run are
+    accepted at once, the stale run is flagged, and a fresh run follows."""
+    release = threading.Event()
+    started = threading.Event()
+
+    class Slow(FakeRecognizer):
+        def recognize_image(self, image):
+            started.set()
+            release.wait(timeout=5)
+            return super().recognize_image(image)
+
+    recognition.set_recognizer(Slow())
+    with client.websocket_connect(URL) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "add", "strokes": as_json(line_of_symbols("a", y=40))})
+        assert started.wait(timeout=5)                         # the model is now busy with line a
+        ws.send_json({"type": "add", "strokes": as_json(line_of_symbols("b", y=200))})
+        ws.send_json({"type": "dance"})                        # proves the socket is still being read
+        assert "Unknown" in next_of(ws, "error")["message"]
+        release.set()
+        first = next_of(ws, "recognition")
+        assert first["current"] is False and len(first["results"]) == 1
+        second = next_of(ws, "recognition")
+        assert second["current"] is True and len(second["results"]) == 2
+
+
+def test_invalid_ids_are_refused():
+    import pytest
+    from starlette.websockets import WebSocketDisconnect
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/ws/bad id/page-1"):
+            pass

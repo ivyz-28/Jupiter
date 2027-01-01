@@ -1,0 +1,77 @@
+"""The live connection for one page.
+
+Client -> server (JSON):
+  {"type": "sync",   "strokes": [...]}     make the page's ink exactly this (sent on connect)
+  {"type": "add",    "strokes": [...]}     new strokes
+  {"type": "remove", "stroke_ids": [...]}  erased strokes
+  {"type": "clear"}                        empty the page
+  {"type": "recognize"}                    run recognition now
+
+Server -> client:
+  {"type": "status", "engine": {...}}                           on connect
+  {"type": "recognizing"}                                       a run has started
+  {"type": "recognition", "regions": [...], "results": [...]}   a run has finished
+  {"type": "error", "message": "..."}
+
+After ink changes the server waits for a short pause in the writing and then
+runs recognition by itself; "recognize" skips the wait.
+"""
+from __future__ import annotations
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from pydantic import TypeAdapter, ValidationError
+
+from app.core.config import settings
+from app.models.schemas import Stroke, validate_id
+from app.services import live, store
+from app.services.recognition import engine_status
+
+router = APIRouter(tags=["ws"])
+_strokes = TypeAdapter(list[Stroke])
+_ids = TypeAdapter(list[str])
+
+
+@router.websocket("/ws/{session_id}/{page_id}")
+async def page_socket(websocket: WebSocket, session_id: str, page_id: str):
+    try:
+        validate_id(session_id)
+        validate_id(page_id)
+    except ValueError:
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    channel = live.channel(session_id, page_id)
+    channel.sockets.add(websocket)
+    debounce = settings.recognition_debounce_seconds
+    try:
+        await websocket.send_json({"type": "status", "engine": engine_status().model_dump()})
+        while True:
+            try:
+                message = await websocket.receive_json()
+            except ValueError:                      # not JSON
+                await websocket.send_json({"type": "error", "message": "Messages must be JSON."})
+                continue
+            kind = message.get("type") if isinstance(message, dict) else None
+            try:
+                if kind in ("add", "strokes"):      # "strokes" = name used by older clients
+                    store.add_strokes(session_id, page_id, _strokes.validate_python(message.get("strokes", [])))
+                    channel.schedule(debounce)
+                elif kind == "remove":
+                    store.remove_strokes(session_id, page_id, _ids.validate_python(message.get("stroke_ids", [])))
+                    channel.schedule(debounce)
+                elif kind == "sync":
+                    store.replace_strokes(session_id, page_id, _strokes.validate_python(message.get("strokes", [])))
+                    channel.schedule(0)
+                elif kind == "clear":
+                    store.clear_page(session_id, page_id)
+                    channel.schedule(0)
+                elif kind == "recognize":
+                    channel.schedule(0)
+                else:
+                    await websocket.send_json({"type": "error", "message": f"Unknown message type: {kind!r}"})
+            except ValidationError as exc:
+                await websocket.send_json({"type": "error", "message": f"Invalid {kind} message: {exc.errors()[0]['msg']}"})
+    except WebSocketDisconnect:
+        pass
+    finally:
+        channel.sockets.discard(websocket)

@@ -1,0 +1,17 @@
+# Jupiter backend. Python 3.10+.
+#   pip install -r requirements.txt
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+pydantic==2.10.4
+pydantic-settings==2.7.1
+websockets==14.1
+Pillow>=11.0
+numpy>=2.0
+
+# Recognition model. Without these the app still runs, with a placeholder
+# recognizer (the title block says "stub" and why).
+# transformers must stay below 5: the checkpoint ships only the "slow"
+# tokenizer files (vocab.json + merges.txt), which v5 can't load.
+torch>=2.2
+transformers>=4.40,<5
