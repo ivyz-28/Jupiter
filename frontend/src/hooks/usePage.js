@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getHealth, getPage, pageSocketUrl, recognizePage, sendChange } from "../lib/api";
-import { anyOnlyHere, applyUnsent, forget, keep, sendLeftovers, unsent } from "../lib/outbox";
+import { anyOnlyHere, applyUnsent, forget, keep, markSent, sendLeftovers, takeBack, unsent } from "../lib/outbox";
 
 const EMPTY = { regions: [], results: [] };
 const seen = new Map(); // the ink of every page this tab has loaded, to show it again while offline
@@ -45,6 +45,7 @@ export function usePage(sessionId, pageId) {
   const send = useCallback((message) => {
     const socket = socketRef.current;
     if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    if (message.op) markSent(localStorage, message);
     socket.send(JSON.stringify(message));
     return true;
   }, []);
@@ -54,11 +55,19 @@ export function usePage(sessionId, pageId) {
     setOnlyInTab(anyOnlyHere());
   }, []);
 
-  /** Send a change to the ink, or hold on to it until the link is back. */
+  /** Send everything that is waiting for this page, also what another tab left behind. */
+  const sendWaiting = useCallback(() => {
+    // Read again: another tab may have sent some of these, and a late repeat could undo what it did next.
+    setWaiting(unsent(localStorage, sessionId, pageId));
+    waiting.current.forEach(send);
+  }, [send, setWaiting, sessionId, pageId]);
+
+  /** Send a change to the ink, or hold on to it until the link is back. Returns its key. */
   const submit = useCallback((message) => {
     const change = keep(localStorage, sessionId, pageId, message);
     setWaiting([...waiting.current, change]);
     send(change);
+    return change.op;
   }, [send, setWaiting, sessionId, pageId]);
 
   useEffect(() => {
@@ -98,9 +107,7 @@ export function usePage(sessionId, pageId) {
         attempts = 0;
         setConnected(true);
         setError("");
-        // Read again: another tab may have sent some of these, and a late repeat could undo what it did next.
-        setWaiting(unsent(localStorage, sessionId, pageId));
-        waiting.current.forEach(send);
+        sendWaiting();
         send({ type: "recognize" });
         sendLeftovers(localStorage, sessionId, pageId, sendChange);
       };
@@ -118,6 +125,7 @@ export function usePage(sessionId, pageId) {
       (page) => {
         if (disposed) return;
         setLoaded(true);
+        setWaiting(unsent(localStorage, sessionId, pageId)); // another tab may have changed the page since
         const ids = (strokes) => strokes.map((stroke) => stroke.id).join();
         const now = applyUnsent(page.strokes, waiting.current);
         if (ids(now) !== ids(strokesRef.current)) commit(now); // the same ink keeps its PDF links
@@ -140,7 +148,7 @@ export function usePage(sessionId, pageId) {
       clearTimeout(retryTimer);
       if (socket) socket.close();
     };
-  }, [sessionId, pageId, key, commit, send, setWaiting]);
+  }, [sessionId, pageId, key, commit, send, sendWaiting, setWaiting]);
 
   // While the model is still loading, keep asking until it is ready.
   useEffect(() => {
@@ -168,8 +176,8 @@ export function usePage(sessionId, pageId) {
     const removed = strokesRef.current.filter((stroke) => doomed.has(stroke.id));
     if (removed.length === 0) return;
     commit(strokesRef.current.filter((stroke) => !doomed.has(stroke.id)));
-    remember({ removed });
-    submit({ type: "remove", stroke_ids: removed.map((stroke) => stroke.id) });
+    const op = submit({ type: "remove", stroke_ids: removed.map((stroke) => stroke.id) });
+    remember({ removed, op });
   }, [commit, submit]);
 
   const clear = useCallback(() => {
@@ -188,11 +196,15 @@ export function usePage(sessionId, pageId) {
       submit({ type: "remove", stroke_ids: [...ids] });
     } else {
       commit(applyUnsent(strokesRef.current, [{ type: "add", strokes: entry.removed }])); // another device may have put some back
+      if (takeBack(localStorage, entry.op)) {
+        setWaiting(waiting.current.filter((change) => change.op !== entry.op));
+        return;
+      }
       for (let i = 0; i < entry.removed.length; i += STROKES_PER_MESSAGE) {
         submit({ type: "add", strokes: entry.removed.slice(i, i + STROKES_PER_MESSAGE) });
       }
     }
-  }, [commit, submit]);
+  }, [commit, setWaiting, submit]);
 
   const recognizeNow = useCallback(async () => {
     if (send({ type: "recognize" })) return;
@@ -212,6 +224,6 @@ export function usePage(sessionId, pageId) {
   return {
     strokes, recognition, connected, engine, recognizing, error, onlyInTab, loaded,
     canUndo: undoDepth > 0,
-    addStroke, eraseStrokes, clear, undo, recognizeNow,
+    addStroke, eraseStrokes, clear, undo, recognizeNow, sendWaiting,
   };
 }

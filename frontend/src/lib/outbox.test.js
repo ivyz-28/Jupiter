@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { anyOnlyHere, applyUnsent, forget, keep, otherPagesUnsent, sendLeftovers, unsent } from "./outbox.js";
+import {
+  anyOnlyHere, anyUnsent, applyUnsent, forget, keep, keepName, markSent, sendLeftovers, sendNames, takeBack, unsent, unsentName,
+} from "./outbox.js";
 
 function fakeStorage(limit = Infinity) {
   const items = new Map();
@@ -85,11 +87,56 @@ test("leftovers that only this tab holds are sent too, adds together, and an era
   keep(storage, "s", "page-2", { type: "add", strokes: [b] });
   keep(storage, "s", "page-2", { type: "remove", stroke_ids: ["a"] });
   keep(storage, "s", "page-3", { type: "add", strokes: [c] });
-  assert.ok(otherPagesUnsent(storage, "s", "page-1"));
+  assert.ok(anyUnsent(storage, "s"));
   const sent = [];
   await sendLeftovers(storage, "s", "page-1", async (_s, page, { strokes, stroke_ids }) => sent.push([page, strokes ?? stroke_ids]));
   assert.deepEqual(sent, [["page-2", [a, b]], ["page-2", ["a"]], ["page-3", [c]]]);
-  assert.ok(!anyOnlyHere() && !otherPagesUnsent(storage, "s", "page-1"));
+  assert.ok(!anyOnlyHere() && !anyUnsent(storage, "s"));
+});
+
+test("an erase can be taken back only while it has never been sent", async () => {
+  for (const storage of [fakeStorage(), fakeStorage(0)]) { // 0: only this tab holds it
+    const erase = () => keep(storage, "s", "page-1", { type: "remove", stroke_ids: ["a"] });
+    assert.ok(takeBack(storage, erase().op));
+    assert.ok(!anyUnsent(storage, "s"));
+    const sent = erase();
+    markSent(storage, sent);
+    assert.ok(!takeBack(storage, sent.op));
+    assert.equal(unsent(storage, "s", "page-1").length, 1); // and it is still waiting to be confirmed
+    forget(storage, sent.op);
+    assert.ok(!takeBack(storage, sent.op)); // confirmed
+    const leftover = erase();
+    await sendLeftovers(storage, null, null, async () => { throw new Error("the answer was lost"); });
+    assert.ok(!takeBack(storage, leftover.op));
+    forget(storage, leftover.op);
+  }
+});
+
+test("a new name waits until the backend has it, and the newest one wins", async () => {
+  const storage = fakeStorage();
+  keepName(storage, "n", "Old");
+  await sendNames(storage, async () => { throw new Error("offline"); });
+  assert.equal(unsentName(storage, "n"), "Old");
+  assert.ok(!anyUnsent(storage, "n")); // it isn't ink
+  await sendNames(storage, async () => keepName(storage, "n", "New"));
+  assert.equal(unsentName(storage, "n"), "New");
+  const sent = [];
+  await sendNames(storage, async (...args) => sent.push(args));
+  assert.deepEqual(sent, [["n", "New"]]);
+  assert.equal(unsentName(storage, "n"), null);
+
+  const full = fakeStorage();
+  keepName(full, "n", "Fitted");
+  const { setItem } = full;
+  full.setItem = () => { throw new Error("QuotaExceededError"); };
+  keepName(full, "n", "Too long");
+  assert.equal(unsentName(full, "n"), "Too long");
+  full.setItem = setItem;
+  keepName(full, "n", "Fits again");
+  const renamed = [];
+  await sendNames(full, async (_id, name) => renamed.push(name));
+  assert.deepEqual(renamed, ["Fits again"]);
+  assert.equal(unsentName(full, "n"), null);
 });
 
 test("unsent changes are made to the saved page, never instead of it", () => {

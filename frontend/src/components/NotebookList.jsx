@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { getNotebooks, saveNotebook, sendChange } from "../lib/api";
-import { sendLeftovers } from "../lib/outbox";
+import { sendLeftovers, sendNames } from "../lib/outbox";
 import { DEFAULT_NAME } from "./Notebook";
 
 const REFRESH_MS = 3000; // also picks up notebooks made on another device
@@ -37,6 +37,7 @@ export default function NotebookList() {
     const load = async () => {
       try {
         await sendLeftovers(localStorage, null, null, sendChange);
+        await sendNames(localStorage, saveNotebook);
         const found = await carryOverTitle(await getNotebooks());
         if (!disposed) {
           setNotebooks(found);

@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { usePage } from "../hooks/usePage";
 import { compileNotes, compiledPdfUrl, handwritingPngUrl, sendChange, texSourceUrl } from "../lib/api";
-import { otherPagesUnsent, sendLeftovers } from "../lib/outbox";
+import { anyUnsent, sendLeftovers } from "../lib/outbox";
 import DuplicatePane from "./DuplicatePane";
 import PerforationSeam from "./PerforationSeam";
 import Toolbar from "./Toolbar";
 import WritePane from "./WritePane";
 
+const COMPILE_WAIT_MS = 7000; // the link tries again every 5 seconds at most
 const pageId = (number) => `page-${number}`;
 
 /** One page of a notebook: the controls, the original sheet and its typeset duplicate. */
@@ -16,7 +17,9 @@ export default function Sheet({
   pen, onPenChange, showSource, onToggleSource, pullUp, pullDown,
 }) {
   const page = usePage(sessionId, pageId(pageNumber));
-  const { connected, engine } = page;
+  const { connected, engine, sendWaiting } = page;
+  const ink = useRef(); // the ink now, for a compile that had to wait
+  useEffect(() => { ink.current = page.strokes; }, [page.strokes]);
   useEffect(() => {
     if (connected !== null) onLink({ connected, engine });
   }, [connected, engine, onLink]);
@@ -29,12 +32,15 @@ export default function Sheet({
   const handleCompile = useCallback(async () => {
     setCompiling(true);
     setCompileError("");
-    const strokes = page.strokes;
     try {
+      sendWaiting();
       await sendLeftovers(localStorage, sessionId, pageId(pageNumber), sendChange);
-      if (otherPagesUnsent(localStorage, sessionId, pageId(pageNumber))) {
-        throw new Error("Ink on another page hasn't reached the backend yet, so the PDF would miss it. Try again in a moment.");
+      const giveUp = Date.now() + COMPILE_WAIT_MS;
+      while (anyUnsent(localStorage, sessionId)) {
+        if (Date.now() > giveUp) throw new Error("Some ink hasn't reached the backend yet, so the PDF would miss it. Try again in a moment.");
+        await new Promise((resolve) => setTimeout(resolve, 100));
       }
+      const strokes = ink.current;
       const pages = Array.from({ length: pageCount }, (_, i) => pageId(i + 1));
       const result = await compileNotes(sessionId, pages, title);
       setCompiled({ result, strokes, pageCount });
@@ -44,7 +50,7 @@ export default function Sheet({
     } finally {
       setCompiling(false);
     }
-  }, [page.strokes, sessionId, pageNumber, pageCount, title]);
+  }, [sendWaiting, sessionId, pageNumber, pageCount, title]);
 
   // Downloads are only offered while they match what is on the page.
   const fresh = compiled !== null && compiled.strokes === page.strokes && compiled.pageCount === pageCount;
