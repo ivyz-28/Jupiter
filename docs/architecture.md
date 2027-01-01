@@ -21,12 +21,13 @@ graph TD
 - Recognition waits for a pause in the writing, then runs in a worker thread.
   If you wrote more meanwhile, it runs again.
 - Results are cached per line, so only changed lines go to the model.
-- When the connection drops, the browser reconnects and sends the whole page
-  again.
+- The browser only sends what was added or removed, never the whole page. It
+  keeps each change until the backend confirms it. On reconnecting it fetches
+  the saved page, applies the changes still waiting and sends them again.
 - If the document won't compile, each line is tried alone and the failing ones
   are set as boxed source text.
 
-The ink is saved in `data/pages.db` (SQLite) as it changes; recognition results
+Notebooks and ink are saved in `data/pages.db` (SQLite) as they change; recognition results
 are kept in memory only. See
 [Using Jupiter](usage.md#where-your-notes-are-kept).
 
@@ -38,7 +39,7 @@ backend/
     main.py                 app, CORS, startup log, serves frontend/dist
     core/config.py          settings (JUPITER_* variables)
     models/schemas.py       Stroke, Region, RecognitionResult, ... (the shared contract)
-    api/                    strokes.py, recognize.py, compile.py, export.py, ws.py
+    api/                    notebooks.py, strokes.py, recognize.py, compile.py, export.py, ws.py
     services/
       segmentation.py       strokes -> lines of maths (fraction-aware) and diagrams
       ink.py                strokes -> model input image (training style) / colour PNG
@@ -49,15 +50,20 @@ backend/
       live.py               per-page WebSocket channel with debounce
       latex_assembly.py     regions -> .tex
       compiler.py           .tex -> .pdf, isolating lines that won't typeset
-      store.py              pages, saved to data/pages.db
+      store.py              notebooks and pages, saved to data/pages.db
   scripts/                  recognize_image.py, png_to_strokes.py
   tests/
 frontend/
   src/
-    App.jsx                 layout, notices, downloads
-    hooks/usePage.js        ink state, WebSocket (reconnects and re-syncs), undo
-    components/             WritePane, DuplicatePane (KaTeX), Toolbar, TitleBlock, PerforationSeam
+    App.jsx                 notebook list or open page, chosen by the address (#id/page)
+    hooks/usePage.js        one page's ink, WebSocket, reconnect, undo
+    components/
+      NotebookList.jsx      the first screen
+      Notebook.jsx          an open notebook: name and page turning
+      Sheet.jsx             one page: compile, notices, downloads
+      WritePane, DuplicatePane (KaTeX), Toolbar, TitleBlock, PerforationSeam
     lib/                    api.js, ink.js, pointerEvents.js
+      outbox.js             changes not yet saved by the backend, kept in the browser
 models/                     checkpoints (not in git)
 ```
 

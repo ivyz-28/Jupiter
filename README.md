@@ -3,7 +3,9 @@
 <p align="center"><b>Your handwritten maths, typeset in LaTeX while you write.</b><br>
 For engineering, physics and maths notes. Works with an Apple Pencil or a mouse.</p>
 
-![Jupiter with handwritten equations and a sketch of a block on a slope on the left, and the typeset copy on the right](docs/screenshots/app.jpg)
+![A notebook in Jupiter, page 1 of 2, with handwritten equations and a sketch of a block on a slope on the left, and the typeset copy on the right](docs/screenshots/app.jpg)
+
+<img src="docs/screenshots/notebooks.jpg" alt="Jupiter's first screen, with a name box, a New notebook button and a list of three notebooks" width="438">
 
 **Contents:** [What it does](#what-it-does) · [Install](#install) · [iPad](#use-it-on-an-ipad) ·
 [Downloads](#downloads) · [Problems?](#if-something-goes-wrong) · [Advanced](#advanced)
@@ -14,12 +16,14 @@ For engineering, physics and maths notes. Works with an Apple Pencil or a mouse.
   limits and superscripts stay with their line.
 - **Keeps your diagrams.** Draw with **Sketch** and the drawing goes into your notes as a picture, in
   the right place.
-- **Makes a PDF.** **Compile PDF** typesets the whole page. A line that can't be typeset is shown as
-  boxed source text, and the rest still compiles.
+- **Keeps notebooks.** Name a notebook, fill A4 pages and turn between them. Every device that opens
+  Jupiter sees the same notebooks.
+- **Makes a PDF.** **Compile PDF** typesets every page of the notebook, on A4. A line that can't be
+  typeset is shown as boxed source text, and the rest still compiles.
 - **Shows the LaTeX.** Turn on **LaTeX** to see the source under each line.
 - **Made for the Pencil.** Once you've used a Pencil, your palm and fingers no longer draw.
-- **Survives a dropped connection.** If the Wi-Fi drops while the page is open, your ink stays on
-  screen and is sent again when the link is back.
+- **Survives a dropped connection.** If the Wi-Fi drops, what you write is kept on your device, even
+  through a reload, and sent when the link is back.
 
 It isn't always right: for example, it can read ω as w, and capital X as x. Check the typeset copy
 before you rely on it. [What the model gets wrong](docs/recognition.md#known-mix-ups).
@@ -76,7 +80,7 @@ Jupiter runs on your own computer, and you open it in a browser.
    `http://192.168.1.23:8000`.
 3. For a full-screen app, choose **Share → Add to Home Screen**.
 
-<img src="docs/screenshots/ipad.jpg" alt="Jupiter at iPad size: the writing sheet on top and the typeset copy below" width="438">
+<img src="docs/screenshots/ipad.jpg" alt="Jupiter at iPad size: the page controls and writing sheet on top and the typeset copy below" width="438">
 
 ## Downloads
 
@@ -90,8 +94,8 @@ If you change the page, compile again to get a matching copy.
 
 <img src="docs/screenshots/pdf.png" alt="The compiled PDF, with the title, typeset equations and the sketch" width="438">
 
-> **Your pages are saved on your computer.** Download anything you want to keep or take elsewhere.
-> A page belongs to the browser and address you wrote it in. [Where your notes are kept](docs/usage.md#where-your-notes-are-kept).
+> **Your notebooks are saved on your computer.** Download anything you want to keep or take elsewhere.
+> [Where your notes are kept](docs/usage.md#where-your-notes-are-kept).
 
 ## If something goes wrong
 
@@ -101,7 +105,7 @@ If you change the page, compile again to get a matching copy.
 | The printed address ends in `:5173` | The app's pages aren't built. Do install step 2, then start Jupiter again. |
 | Every line is □ | The model didn't load. The reason is shown above the typeset copy. If it says *no checkpoint*, do install step 3 again. |
 | *No LaTeX engine was found* | Do install step 4, then press **Compile PDF** again. |
-| *Not connected to the backend* | Jupiter has stopped or the Wi-Fi dropped. Your ink stays on screen. Don't reload the tab while disconnected: ink drawn then is only in the tab. Start Jupiter again and it reconnects. |
+| *Not connected to the backend* | Jupiter has stopped or the Wi-Fi dropped. What you write is kept on your device. Start Jupiter again and it reconnects, then sends it. |
 
 ## Advanced
 

@@ -24,7 +24,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 
 cd ../frontend
-npm test             # stroke geometry helpers
+npm test             # stroke geometry and unsent changes
 ```
 
 The backend tests use a scripted fake model, so they pass without a checkpoint.

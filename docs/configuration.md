@@ -42,6 +42,10 @@ Restart the backend after a change. `.env` is ignored by git.
 | `JUPITER_PAGES_FILE` | `data/pages.db` | your saved handwriting; ignored by git |
 | `JUPITER_FRONTEND_DIST_DIR` | `frontend/dist/` | the built frontend |
 
+An older `pages.db` is copied next to itself, as `pages.db.before-notebooks` or
+`pages.db.before-pages`, before it is changed. That needs free space about the
+size of the file.
+
 The settings are defined in `backend/app/core/config.py`.
 
 ## See also
