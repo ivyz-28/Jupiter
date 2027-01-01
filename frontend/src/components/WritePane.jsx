@@ -114,7 +114,11 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
   const onPointerDown = (event) => {
     if (event.pointerType === "pen") {
       penSeen.current = true;
-      localStorage.setItem(PEN_KEY, "1");
+      try {
+        localStorage.setItem(PEN_KEY, "1");
+      } catch {
+        /* storage is full of unsent ink: the Pencil is remembered until a reload */
+      }
       penAt.current = performance.now();
       scroll.current = null; // that touch was the palm
     }
