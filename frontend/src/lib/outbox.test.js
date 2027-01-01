@@ -43,6 +43,18 @@ test("leftovers of pages that aren't open are sent in order, and kept if that fa
   assert.equal(unsent(storage, "s", "page-1").length, 1);
 });
 
+test("a leftover its own tab sends meanwhile is not repeated", async () => {
+  const storage = fakeStorage();
+  keep(storage, "s", "page-2", { type: "add", strokes: [a] });
+  const erase = keep(storage, "s", "page-2", { type: "remove", stroke_ids: ["a"] });
+  const sent = [];
+  await sendLeftovers(storage, "s", "page-1", async (_s, _p, change) => {
+    sent.push(change.type);
+    forget(storage, erase.op);
+  });
+  assert.deepEqual(sent, ["add"]);
+});
+
 test("a change another tab has sent since is not sent again, but this tab's own always are", () => {
   const storage = fakeStorage();
   const erase = keep(storage, "s", "page-1", { type: "remove", stroke_ids: ["a"] }); // in the first tab

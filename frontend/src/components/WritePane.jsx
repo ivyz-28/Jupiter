@@ -30,7 +30,13 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
   const penSeen = useRef(localStorage.getItem(PEN_KEY) !== null);
   const penAt = useRef(-Infinity); // when the Pencil last touched
   const [paneWidth, setPaneWidth] = useState(0);
-  const size = useMemo(() => pageSize(strokes), [strokes]);
+  const shown = useRef({ width: 0, height: 0 });
+  // Only ever grows: shrinking when older, outlying ink is erased would move other ink under the eraser.
+  const size = useMemo(() => {
+    const { width: w, height: h } = pageSize(strokes);
+    shown.current = { width: Math.max(w, shown.current.width), height: Math.max(h, shown.current.height) };
+    return shown.current;
+  }, [strokes]);
   const { width: pageWidth, height: pageHeight } = size;
   const unit = paneWidth / pageWidth; // CSS pixels per page unit
 

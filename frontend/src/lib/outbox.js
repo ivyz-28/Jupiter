@@ -34,6 +34,7 @@ export async function sendLeftovers(storage, openSessionId, openPageId, send) {
   for (const change of waitingUnder(storage, PREFIX)) {
     const [, sessionId, pageId] = change.op.split("/");
     if (sessionId === openSessionId && pageId === openPageId) continue;
+    if (storage.getItem(change.op) === null) continue; // its own tab has sent it meanwhile
     try {
       await send(sessionId, pageId, change);
     } catch {
