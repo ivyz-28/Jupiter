@@ -51,7 +51,7 @@ engineering title block). See §6.
   width, length penalty and input stroke thickness were swept: flat.
 * **Fixed training scripts are written and smoke-tested but have not been
   run on real data.** Next step for quality: `finetune_TrOCR.py --repair`
-  on Colab (README has the commands).
+  on Colab (docs/training.md has the commands).
 
 ### The app
 
@@ -177,14 +177,14 @@ RecognitionResult, PageDocument, CompileResult, EngineStatus).
 | POST | `/api/recognize/{session}/{page}` | recognise now |
 | POST | `/api/compile` | `{session_id, page_ids, title, author}` → CompileResult |
 | GET | `/api/export/{session}/{page}/handwriting.png`, `/api/export/{session}/pdf`, `/api/export/{session}/tex` | downloads |
-| WS | `/ws/{session}/{page}` | see README for the message types |
+| WS | `/ws/{session}/{page}` | see docs/api.md for the message types |
 
 ---
 
 ## 8. What's next
 
 1. Run `finetune_TrOCR.py --repair` on Colab; check the per-epoch handwriting
-   readout; drop the result into `models/` (README: "Retraining").
+   readout; drop the result into `models/` (see docs/training.md).
    Then `JUPITER_REAL_MODEL_STRICT=1` real-model tests should pass in full.
 2. Try the app on the iPad for real (LAN, Pencil, PWA install).
 3. Multi-page notebooks (one page per session today), persistence.
