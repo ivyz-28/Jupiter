@@ -10,6 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["favicon.svg", "apple-touch-icon.png"],
+      workbox: { navigateFallbackDenylist: [/^\/api\//] }, // or a download link gets the app's own page from the browser's cache
       manifest: {
         name: "Jupiter",
         short_name: "Jupiter",
