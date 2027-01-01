@@ -141,12 +141,22 @@ def test_compile_without_latex_reports_how_to_fix_it(monkeypatch):
 
 def test_notebooks_are_created_renamed_and_listed():
     assert client.get("/api/notebooks").json() == []
-    assert client.put("/api/notebooks/nb-1", json={"name": "Mechanics"}).json() == {"id": "nb-1", "name": "Mechanics"}
+    assert client.put("/api/notebooks/nb-1", json={"name": "Mechanics"}).status_code == 204
+    assert client.get("/api/notebooks").json() == [{"id": "nb-1", "name": "Mechanics", "pages": 1}]
     client.put("/api/notebooks/nb-2", json={"name": "Maths"})
     client.put("/api/notebooks/nb-1", json={"name": "Mechanics II"})
     assert [n["name"] for n in client.get("/api/notebooks").json()] == ["Maths", "Mechanics II"]
     assert client.put("/api/notebooks/nb 1", json={"name": "x"}).status_code == 422
     assert client.put("/api/notebooks/nb-1", json={"name": ""}).status_code == 422
+
+
+def test_adding_a_page_twice_adds_one():
+    client.put("/api/notebooks/nb-1", json={"name": "Mechanics"})
+    for pages in (2, 2, 3, 1):                                                 # two devices, one of them behind
+        assert client.put("/api/notebooks/nb-1/pages", json={"pages": pages}).status_code == 204
+    client.put("/api/notebooks/nb-1", json={"name": "Renamed"})
+    assert client.get("/api/notebooks").json() == [{"id": "nb-1", "name": "Renamed", "pages": 3}]
+    assert client.put("/api/notebooks/nb-1/pages", json={"pages": 0}).status_code == 422
 
 
 def test_cors_allows_lan_origins_only():

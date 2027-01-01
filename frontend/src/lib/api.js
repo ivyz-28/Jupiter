@@ -30,7 +30,7 @@ async function request(path, options) {
     }
     throw new Error(detail);
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();
 }
 
 const json = (body) => ({ headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -41,6 +41,7 @@ export const getPage = (sessionId, pageId) => request(`/api/strokes/${sessionId}
 export const recognizePage = (sessionId, pageId) => request(`/api/recognize/${sessionId}/${pageId}`, { method: "POST" });
 export const getNotebooks = () => request("/api/notebooks");
 export const saveNotebook = (id, name) => request(`/api/notebooks/${id}`, { method: "PUT", ...json({ name }) });
+export const extendNotebook = (id, pages) => request(`/api/notebooks/${id}/pages`, { method: "PUT", ...json({ pages }) });
 /** The same changes the WebSocket takes, for a page that isn't open. */
 export const sendChange = (sessionId, pageId, { type, strokes, stroke_ids }) =>
   type === "add"

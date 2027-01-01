@@ -1,5 +1,7 @@
 /** A stamped drawing title block in place of an app header. */
-export default function TitleBlock({ title, onTitleChange, onTitleDone, pageId, connected, engine }) {
+export default function TitleBlock({
+  title, onTitleChange, onTitleDone, pageNumber, pageCount, onGoTo, onAddPage, connected, engine,
+}) {
   const today = new Date().toISOString().slice(0, 10);
   return (
     <header className="title-block">
@@ -14,8 +16,13 @@ export default function TitleBlock({ title, onTitleChange, onTitleDone, pageId, 
           onChange={(event) => onTitleChange(event.target.value)} onBlur={onTitleDone}
           onKeyDown={(event) => event.key === "Enter" && event.target.blur()} />
       </label>
+      <nav className="pages" aria-label="Pages">
+        <button type="button" className="btn" aria-label="Previous page" disabled={pageNumber === 1} onClick={() => onGoTo(pageNumber - 1)}>‹</button>
+        <span aria-live="polite">Page {pageNumber} of {pageCount}</span>
+        <button type="button" className="btn" aria-label="Next page" disabled={pageNumber === pageCount} onClick={() => onGoTo(pageNumber + 1)}>›</button>
+        <button type="button" className="btn" onClick={onAddPage}>Add page</button>
+      </nav>
       <div className="fields">
-        <Field label="Page" value={pageId.replace(/^page-/, "")} />
         <Field label="Date" value={today} />
         <Field label="Engine" value={engineLabel(engine)} tone={engine?.state === "stub" ? "bad" : undefined} />
         <Field label="Link" value={connected ? "Live" : "Offline"} tone={connected ? "good" : "bad"} />

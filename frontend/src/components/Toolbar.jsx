@@ -8,7 +8,7 @@ const TOOLS = [
 export default function Toolbar({
   tool, onToolChange, color, onColorChange, width, onWidthChange,
   canUndo, onUndo, canClear, onClear,
-  onRecognize, recognizing, onCompile, compiling, canCompile,
+  onRecognize, recognizing, canRecognize, onCompile, compiling, canCompile,
   showSource, onToggleSource,
   handwritingUrl, texUrl, pdfUrl,
 }) {
@@ -34,7 +34,7 @@ export default function Toolbar({
       </div>
 
       <div className="toolbar-group">
-        <button type="button" className="btn" disabled={recognizing || !canCompile} onClick={onRecognize}>
+        <button type="button" className="btn" disabled={recognizing || !canRecognize} onClick={onRecognize}>
           {recognizing ? "Reading…" : "Recognize"}
         </button>
         <button type="button" className="btn is-primary" disabled={compiling || !canCompile} onClick={onCompile}>

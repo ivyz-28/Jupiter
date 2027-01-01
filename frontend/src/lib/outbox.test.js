@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { applyUnsent, forget, keep, sendLeftovers, stillUnsent, unsent } from "./outbox.js";
+import { anyOnlyHere, applyUnsent, forget, keep, sendLeftovers, stillUnsent, unsent } from "./outbox.js";
 
 function fakeStorage(limit = Infinity) {
   const items = new Map();
@@ -65,10 +65,17 @@ test("a change another tab has sent since is not sent again, but this tab's own 
   assert.deepEqual(stillUnsent(storage, [erase]), [erase]);
 });
 
-test("a full storage is reported, not thrown", () => {
-  const change = keep(fakeStorage(0), "s", "page-1", { type: "add", strokes: [a] });
+test("a change that doesn't fit in the storage is still there when its page is opened again", () => {
+  const storage = fakeStorage(1);
+  keep(storage, "s", "page-1", { type: "add", strokes: [a] });
+  const change = keep(storage, "s", "page-1", { type: "add", strokes: [b] });
   assert.equal(change.kept, false);
-  assert.deepEqual(change.strokes, [a]);
+  assert.ok(anyOnlyHere());
+  const waiting = unsent(storage, "s", "page-1");
+  assert.deepEqual(waiting.map(({ strokes, kept }) => [strokes[0].id, kept]), [["a", true], ["b", false]]);
+  assert.equal(stillUnsent(storage, waiting).length, 2);
+  forget(storage, change.op);
+  assert.ok(!anyOnlyHere());
 });
 
 test("unsent changes are made to the saved page, never instead of it", () => {

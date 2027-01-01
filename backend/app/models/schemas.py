@@ -62,7 +62,11 @@ class NotebookName(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
-class Notebook(NotebookName):
+class NotebookPages(BaseModel):
+    pages: int = Field(ge=1, le=9999)       # page-1 to page-<pages>
+
+
+class Notebook(NotebookName, NotebookPages):
     id: str                 # also the session_id of its pages
 
 

@@ -6,6 +6,8 @@ import { pointFromEvent, samplesOf, toPagePoint } from "../lib/pointerEvents";
 const ERASER_RADIUS = 9; // CSS px
 const MIN_STEP = 0.4; // page units: ignore samples closer than this to the previous one
 const PALM_MS = 500; // a touch this soon after the Pencil is the hand holding it
+const PULL = 60; // CSS px: how far past the end of the page a finger has to pull...
+const PULL_HOLD_MS = 400; // ...and how long it has to stay there, to turn the page on release
 const PEN_KEY = "jupiter-pen-seen";
 
 /**
@@ -19,14 +21,18 @@ const PEN_KEY = "jupiter-pen-seen";
  *
  * The page scrolls itself: letting the browser do it would let the browser
  * take over a pen stroke too. Once a Pencil has been used, one finger
- * scrolls. Before that one finger draws and two scroll.
+ * scrolls. Before that one finger draws and two scroll. Pulling past the end
+ * of the page, holding and letting go turns it: `pullUp` and `pullDown` are
+ * { label, onTurn } or null.
  */
-export default function WritePane({ strokes, tool, color, width, onStroke, onErase }) {
+export default function WritePane({ strokes, tool, color, width, onStroke, onErase, ready, pullUp, pullDown }) {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const strokesRef = useRef(strokes);
   const active = useRef(null); // the gesture in progress: { pointerId, stroke? , eraserAt? }
-  const scroll = useRef(null); // the finger moving the page: { pointerId, y, top, speed, at }
+  const scroll = useRef(null); // the finger moving the page: { pointerId, y, top, speed, at }; top can lie past the ends
+  const holdTimer = useRef(0);
+  const [pulled, setPulled] = useState(null); // { side: 1 below the page or -1 above it, held }
   const penSeen = useRef(localStorage.getItem(PEN_KEY) !== null);
   const penAt = useRef(-Infinity); // when the Pencil last touched
   const [paneWidth, setPaneWidth] = useState(0);
@@ -73,6 +79,7 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
     return () => {
       observer.disconnect();
       scroll.current = null; // stop gliding
+      clearTimeout(holdTimer.current);
     };
   }, []);
 
@@ -111,6 +118,17 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
     requestAnimationFrame(step);
   };
 
+  const turnFor = (side) => (side > 0 ? pullUp : pullDown);
+
+  /** Called with how far the finger is past the end of the page: below it (> 0) or above it (< 0). */
+  const pull = (distance) => {
+    const side = Math.abs(distance) >= PULL && turnFor(Math.sign(distance)) ? Math.sign(distance) : 0;
+    if (side === (pulled?.side ?? 0)) return;
+    clearTimeout(holdTimer.current);
+    setPulled(side ? { side, held: false } : null);
+    if (side) holdTimer.current = setTimeout(() => setPulled({ side, held: true }), PULL_HOLD_MS);
+  };
+
   const onPointerDown = (event) => {
     if (event.pointerType === "pen") {
       penSeen.current = true;
@@ -121,6 +139,7 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
       }
       penAt.current = performance.now();
       scroll.current = null; // that touch was the palm
+      pull(0);
     }
     if (event.pointerType === "touch") {
       if (active.current?.pen || performance.now() - penAt.current < PALM_MS) return;
@@ -154,7 +173,8 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
     const finger = scroll.current;
     if (finger?.pointerId === event.pointerId) {
       const { scrollHeight, clientHeight } = containerRef.current;
-      const top = Math.min(Math.max(finger.top + finger.y - event.clientY, 0), scrollHeight - clientHeight);
+      const top = finger.top + finger.y - event.clientY;
+      pull(top - Math.min(Math.max(top, 0), scrollHeight - clientHeight));
       const now = performance.now();
       const speed = (top - finger.top) / Math.max(now - finger.at, 1);
       scroll.current = { ...finger, y: event.clientY, top, at: now, speed: 0.6 * finger.speed + 0.4 * speed };
@@ -183,6 +203,12 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
   const finish = (event, keep) => {
     const finger = scroll.current;
     if (finger?.pointerId === event.pointerId) {
+      pull(0);
+      if (pulled?.held && keep) {
+        scroll.current = null;
+        turnFor(pulled.side).onTurn();
+        return;
+      }
       const held = performance.now() - finger.at > 80; // stopped before letting go
       scroll.current = { ...finger, pointerId: null, speed: held ? 0 : finger.speed, at: performance.now() };
       glide(scroll.current);
@@ -206,20 +232,27 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
   };
 
   return (
-    <section ref={containerRef} className="write-pane" aria-label="Writing area">
-      <div className="page" style={{ height: pageHeight * unit, "--unit": `${unit}px` }}>
-        <canvas
-          ref={canvasRef}
-          className={`write-canvas ${tool === "eraser" ? "is-erasing" : ""}`}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={(event) => finish(event, true)}
-          onPointerCancel={(event) => finish(event, false)}
-        />
-        {strokes.length === 0 && (
-          <p className="write-hint">Write here. One expression per line, with a little space between lines.</p>
-        )}
+    <section className="write-pane" aria-label="Writing area">
+      <div ref={containerRef} className="scroller">
+        <div className="page" style={{ height: pageHeight * unit, "--unit": `${unit}px` }}>
+          <canvas
+            ref={canvasRef}
+            className={`write-canvas ${tool === "eraser" ? "is-erasing" : ""}`}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={(event) => finish(event, true)}
+            onPointerCancel={(event) => finish(event, false)}
+          />
+          {ready && strokes.length === 0 && (
+            <p className="write-hint">Write here. One expression per line, with a little space between lines.</p>
+          )}
+        </div>
       </div>
+      {pulled && (
+        <p className={`pull ${pulled.side > 0 ? "is-below" : "is-above"} ${pulled.held ? "is-held" : ""}`} role="status">
+          {pulled.held ? "Let go" : "Hold"} {turnFor(pulled.side).label}
+        </p>
+      )}
     </section>
   );
 }

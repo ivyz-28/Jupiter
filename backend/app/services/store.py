@@ -2,7 +2,7 @@
 
 A page is keyed by (session_id, page_id). The session id is the notebook's id:
 each browser had one session before there were notebooks, and those became the
-first notebooks.
+first notebooks. A notebook's pages are page-1, page-2 and so on.
 
 The ink is saved in a SQLite file (settings.pages_file) as it changes, and
 read back the first time a page is opened. Recognition is kept in memory only:
@@ -14,6 +14,7 @@ event loop and from worker threads.
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 import threading
 from contextlib import closing
@@ -35,19 +36,33 @@ _pages: dict[tuple[str, str], _Page] = {}
 _connection: sqlite3.Connection | None = None
 
 
+def _keep_copy(db: sqlite3.Connection, suffix: str) -> None:
+    file = settings.pages_file
+    with closing(sqlite3.connect(file.with_name(f"{file.name}.{suffix}"))) as copy:
+        db.backup(copy)
+
+
 def _add_notebooks(db: sqlite3.Connection) -> None:
     """Move a file from before there were notebooks to one with them, keeping a copy of it."""
     sessions = [row[0] for row in db.execute("SELECT session_id FROM strokes GROUP BY session_id ORDER BY MIN(position)")]
     if sessions:
-        file = settings.pages_file
-        with closing(sqlite3.connect(file.with_name(f"{file.name}.before-notebooks"))) as copy:
-            db.backup(copy)
+        _keep_copy(db, "before-notebooks")
     with db:
         db.execute("BEGIN")
-        db.execute("CREATE TABLE notebooks (position INTEGER PRIMARY KEY, id TEXT UNIQUE, name TEXT)")
+        db.execute("CREATE TABLE notebooks (position INTEGER PRIMARY KEY, id TEXT UNIQUE, name TEXT, "
+                   "pages INTEGER NOT NULL DEFAULT 1)")
         db.executemany("INSERT INTO notebooks (id, name) VALUES (?, ?)",
                        [(session, f"Notebook {number}") for number, session in enumerate(sessions, start=1)])
-        db.execute("PRAGMA user_version = 1")
+        db.execute("PRAGMA user_version = 2")
+
+
+def _add_page_counts(db: sqlite3.Connection) -> None:
+    """Move a file whose notebooks have one page each to one where they can have more."""
+    _keep_copy(db, "before-pages")
+    with db:
+        db.execute("BEGIN")
+        db.execute("ALTER TABLE notebooks ADD COLUMN pages INTEGER NOT NULL DEFAULT 1")
+        db.execute("PRAGMA user_version = 2")
 
 
 def _db() -> sqlite3.Connection:
@@ -58,15 +73,21 @@ def _db() -> sqlite3.Connection:
         connection = sqlite3.connect(settings.pages_file, check_same_thread=False)
         connection.execute("CREATE TABLE IF NOT EXISTS strokes (position INTEGER PRIMARY KEY, session_id TEXT, "
                            "page_id TEXT, stroke_id TEXT, stroke TEXT, UNIQUE (session_id, page_id, stroke_id))")
-        if connection.execute("PRAGMA user_version").fetchone()[0] < 1:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0:
             _add_notebooks(connection)
+        elif version == 1:
+            _add_page_counts(connection)
         _connection = connection
     return _connection
 
 
 def _insert(db: sqlite3.Connection, session_id: str, page_id: str, strokes: list[Stroke]) -> None:
-    # A tab from before notebooks can still write to its session: that ink must be findable too.
-    db.execute("INSERT OR IGNORE INTO notebooks (id, name) VALUES (?, 'Untitled Notes')", (session_id,))
+    # Ink must be findable, also from a tab from before notebooks or for a page added while offline.
+    number = re.fullmatch(r"page-(\d{1,4})", page_id)
+    db.execute("INSERT INTO notebooks (id, name, pages) VALUES (?, 'Untitled Notes', ?) "
+               "ON CONFLICT (id) DO UPDATE SET pages = MAX(pages, excluded.pages)",
+               (session_id, int(number[1]) if number else 1))
     db.executemany("INSERT OR REPLACE INTO strokes (session_id, page_id, stroke_id, stroke) VALUES (?, ?, ?, ?)",
                    [(session_id, page_id, s.id, s.model_dump_json()) for s in strokes])
 
@@ -87,15 +108,21 @@ def _page(session_id: str, page_id: str) -> _Page:
 def notebooks() -> list[Notebook]:
     """Newest first."""
     with _lock:
-        return [Notebook(id=row[0], name=row[1])
-                for row in _db().execute("SELECT id, name FROM notebooks ORDER BY position DESC")]
+        return [Notebook(id=row[0], name=row[1], pages=row[2])
+                for row in _db().execute("SELECT id, name, pages FROM notebooks ORDER BY position DESC")]
 
 
-def save_notebook(notebook: Notebook) -> None:
+def save_notebook(notebook_id: str, name: str) -> None:
     """Create the notebook, or rename it if it exists."""
     with _lock, _db() as db:
         db.execute("INSERT INTO notebooks (id, name) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name",
-                   (notebook.id, notebook.name))
+                   (notebook_id, name))
+
+
+def extend_notebook(notebook_id: str, pages: int) -> None:
+    """Make sure the notebook has at least this many pages."""
+    with _lock, _db() as db:
+        db.execute("UPDATE notebooks SET pages = MAX(pages, ?) WHERE id = ?", (pages, notebook_id))
 
 
 def get_page(session_id: str, page_id: str) -> PageDocument:

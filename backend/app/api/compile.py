@@ -26,7 +26,7 @@ def compile_notes(request: CompileRequest) -> CompileResult:
         pipeline.recognize_page(request.session_id, page_id)
         pages.append(store.get_page(request.session_id, page_id))
     if not any(page.results for page in pages):
-        raise HTTPException(status_code=400, detail="Nothing to compile yet: the page is empty.")
+        raise HTTPException(status_code=400, detail="Nothing to compile yet: there is no ink.")
 
     job_dir = settings.outputs_dir / request.session_id
     job_dir.mkdir(parents=True, exist_ok=True)

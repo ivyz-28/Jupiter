@@ -74,11 +74,12 @@ def test_pages_from_before_notebooks_each_become_one():
     a, b = line_of_symbols("a", y=40), line_of_symbols("b", y=200)
     file_from_before_notebooks(("session-z", a), ("session-b", b))
     before = rows(settings.pages_file)
-    assert store.notebooks() == [Notebook(id="session-b", name="Notebook 2"), Notebook(id="session-z", name="Notebook 1")]
+    assert store.notebooks() == [Notebook(id="session-b", name="Notebook 2", pages=1),
+                                  Notebook(id="session-z", name="Notebook 1", pages=1)]
     assert store.get_page("session-z", P).strokes == a and store.get_page("session-b", P).strokes == b
     copy = settings.pages_file.with_name("pages.db.before-notebooks")
     assert rows(copy) == rows(settings.pages_file) == before
-    store.save_notebook(Notebook(id="session-z", name="Physics"))
+    store.save_notebook("session-z", "Physics")
     assert after_restart(session="session-z") == [s.id for s in a]
     assert [n.name for n in store.notebooks()] == ["Notebook 2", "Physics"]     # not converted twice
 
@@ -95,6 +96,23 @@ def test_a_conversion_that_fails_changes_nothing_and_can_be_tried_again():
     assert after_restart() == [s.id for s in a]
 
 
-def test_ink_sent_to_an_unknown_notebook_can_still_be_found():
-    store.add_strokes("session-old-tab", P, line_of_symbols("a", y=40))
-    assert [n.id for n in store.notebooks()] == ["session-old-tab"]
+def test_notebooks_from_before_many_pages_get_one_page_each():
+    a = line_of_symbols("a", y=40)
+    file_from_before_notebooks((S, a))
+    db = sqlite3.connect(settings.pages_file)
+    db.execute("CREATE TABLE notebooks (position INTEGER PRIMARY KEY, id TEXT UNIQUE, name TEXT)")
+    db.execute("INSERT INTO notebooks (id, name) VALUES (?, 'Physics')", (S,))
+    db.execute("PRAGMA user_version = 1")
+    db.commit()
+    db.close()
+    assert store.notebooks() == [Notebook(id=S, name="Physics", pages=1)]
+    assert after_restart() == [s.id for s in a]
+    assert rows(settings.pages_file.with_name("pages.db.before-pages")) == rows(settings.pages_file)
+
+
+def test_ink_is_always_on_a_page_that_can_be_found():
+    store.add_strokes("session-old-tab", P, line_of_symbols("a", y=40))           # no such notebook
+    store.save_notebook("nb", "Physics")
+    store.add_strokes("nb", "page-3", line_of_symbols("b", y=40))                 # a page added while offline
+    store.add_strokes("nb", "page-2", line_of_symbols("c", y=40))
+    assert [(n.id, n.pages) for n in store.notebooks()] == [("nb", 3), ("session-old-tab", 1)]

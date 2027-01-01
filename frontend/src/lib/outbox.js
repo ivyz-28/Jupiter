@@ -6,6 +6,7 @@
  * sent oldest first and sending one twice is harmless.
  */
 const PREFIX = "jupiter-unsent/";
+const onlyHere = new Map(); // changes that didn't fit in the storage: lost if this tab is closed
 let counter = 0;
 
 /** Keeps the change and returns it with its key (`op`) and whether it was `kept`. */
@@ -17,14 +18,18 @@ export function keep(storage, sessionId, pageId, message) {
   try {
     storage.setItem(op, JSON.stringify(message));
   } catch {
-    kept = false; // storage is full or switched off: it is only in this tab
+    kept = false; // storage is full or switched off
+    onlyHere.set(op, message);
   }
   return { ...message, op, kept };
 }
 
 export function forget(storage, op) {
   storage.removeItem(op);
+  onlyHere.delete(op);
 }
+
+export const anyOnlyHere = () => onlyHere.size > 0;
 
 /**
  * Send what is waiting for pages other than the open one, which sends its own.
@@ -34,7 +39,7 @@ export async function sendLeftovers(storage, openSessionId, openPageId, send) {
   for (const change of waitingUnder(storage, PREFIX)) {
     const [, sessionId, pageId] = change.op.split("/");
     if (sessionId === openSessionId && pageId === openPageId) continue;
-    if (storage.getItem(change.op) === null) continue; // its own tab has sent it meanwhile
+    if (storage.getItem(change.op) === null && !onlyHere.has(change.op)) continue; // its own tab has sent it meanwhile
     try {
       await send(sessionId, pageId, change);
     } catch {
@@ -50,10 +55,13 @@ export function unsent(storage, sessionId, pageId) {
 }
 
 function waitingUnder(storage, start) {
-  return Array.from({ length: storage.length }, (_, i) => storage.key(i))
+  const stored = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+  return [...stored, ...onlyHere.keys()]
     .filter((key) => key?.startsWith(start))
     .sort()
-    .map((op) => ({ ...JSON.parse(storage.getItem(op)), op, kept: true, found: true }));
+    .map((op) => (onlyHere.has(op)
+      ? { ...onlyHere.get(op), op, kept: false }
+      : { ...JSON.parse(storage.getItem(op)), op, kept: true, found: true }));
 }
 
 /** Leaves out changes found here at the start that another tab has sent since: a

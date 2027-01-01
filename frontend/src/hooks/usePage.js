@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getHealth, getPage, pageSocketUrl, recognizePage, sendChange } from "../lib/api";
-import { applyUnsent, forget, keep, sendLeftovers, stillUnsent, unsent } from "../lib/outbox";
+import { anyOnlyHere, applyUnsent, forget, keep, sendLeftovers, stillUnsent, unsent } from "../lib/outbox";
 
 const EMPTY = { regions: [], results: [] };
 const STROKES_PER_MESSAGE = 50; // the backend's WebSocket refuses messages over 16 MB, and a full page can be more
@@ -15,11 +15,13 @@ const STROKES_PER_MESSAGE = 50; // the backend's WebSocket refuses messages over
  * page. Each change is kept on this device until the backend confirms it is
  * saved. Every time the link comes up, the saved page is fetched, the
  * unconfirmed changes are made to it, and those are sent again.
+ *
+ * Give the component a `key` made from the ids: ink and undo belong to one page.
  */
 export function usePage(sessionId, pageId) {
   const [strokes, setStrokes] = useState([]);
   const [recognition, setRecognition] = useState(EMPTY);
-  const [connected, setConnected] = useState(false);
+  const [connected, setConnected] = useState(null); // null until the first try has worked or failed
   const [engine, setEngine] = useState(null);
   const [recognizing, setRecognizing] = useState(false);
   const [error, setError] = useState("");
@@ -45,7 +47,7 @@ export function usePage(sessionId, pageId) {
 
   const setWaiting = useCallback((changes) => {
     waiting.current = changes;
-    setOnlyInTab(changes.some((change) => !change.kept));
+    setOnlyInTab(anyOnlyHere());
   }, []);
 
   /** Send a change to the ink, or hold on to it until the link is back. */
@@ -115,7 +117,9 @@ export function usePage(sessionId, pageId) {
         connect();
       },
       () => {
-        if (!disposed) retry(load);
+        if (disposed) return;
+        setConnected(false);
+        retry(load);
       },
     );
     setWaiting(unsent(localStorage, sessionId, pageId));

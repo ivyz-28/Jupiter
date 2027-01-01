@@ -75,6 +75,7 @@ button, input, select { font: inherit; color: inherit; }
   font-size: 13px; font-weight: 600; padding: 1px 0; width: 100%;
   background: transparent; border: 0; border-bottom: 1px dashed var(--seam); border-radius: 0;
 }
+.pages { display: flex; align-items: center; gap: 8px; flex-shrink: 0; font-size: 11px; white-space: nowrap; }
 .title-input:focus { outline: none; border-bottom: 1px solid var(--accent); }
 
 /* ---------- list of notebooks ---------- */
@@ -128,7 +129,8 @@ button, input, select { font: inherit; color: inherit; }
 .notice pre { margin: 6px 0 2px; max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: 10.5px; }
 
 /* ---------- original sheet ---------- */
-.write-pane { flex: 1; min-width: 0; min-height: 0; overflow: hidden scroll; overscroll-behavior: contain; background: var(--desk); }
+.write-pane { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--desk); }
+.scroller { height: 100%; overflow: hidden scroll; overscroll-behavior: contain; }
 /* --unit is the size on screen of one page unit, so the rules scale with the ink */
 .page {
   --rule: calc(28 * var(--unit)); --rule-major: calc(140 * var(--unit));
@@ -151,6 +153,15 @@ button, input, select { font: inherit; color: inherit; }
   position: absolute; left: 28px; top: 20px; margin: 0; max-width: 30ch;
   font-size: 11.5px; color: var(--muted); pointer-events: none; user-select: none;
 }
+
+/* shown while a finger pulls past the end of the page */
+.pull {
+  position: absolute; left: 50%; transform: translateX(-50%); margin: 0; padding: 8px 14px; white-space: nowrap; pointer-events: none;
+  font-size: 11.5px; font-weight: 600; color: var(--accent); background: var(--paper); border: 1.5px solid var(--accent); border-radius: 2px;
+}
+.pull.is-above { top: 16px; }
+.pull.is-below { bottom: 16px; }
+.pull.is-held { color: var(--paper); background: var(--accent); }
 
 /* ---------- perforation ---------- */
 .seam { flex: 0 0 18px; position: relative; background: var(--paper); }
@@ -189,5 +200,8 @@ button, input, select { font: inherit; color: inherit; }
   .duplicate-pane { flex: 2; }
   .seam { flex-basis: 14px; }
   .seam::before { inset: 50% 0 auto 0; border-left: 0; border-top: 2px dashed var(--seam); }
-  .fields .field:nth-child(-n + 2) { display: none; }   /* keep engine + link */
+  .fields .field:first-child { display: none; }   /* keep engine + link */
+  .title-block { flex-wrap: wrap; }
+  .tagline { display: none; }
+  .field-title { flex-basis: 110px; }
 }
