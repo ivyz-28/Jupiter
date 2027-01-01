@@ -78,6 +78,10 @@ def _db() -> sqlite3.Connection:
             _add_notebooks(connection)
         elif version == 1:
             _add_page_counts(connection)
+        with connection:
+            # Ink from an older version that was run again after the move has no notebook yet.
+            connection.execute("INSERT OR IGNORE INTO notebooks (id, name) SELECT session_id, 'Untitled Notes' "
+                               "FROM strokes GROUP BY session_id ORDER BY MIN(position)")
         _connection = connection
     return _connection
 

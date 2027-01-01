@@ -116,3 +116,34 @@ def test_ink_is_always_on_a_page_that_can_be_found():
     store.add_strokes("nb", "page-3", line_of_symbols("b", y=40))                 # a page added while offline
     store.add_strokes("nb", "page-2", line_of_symbols("c", y=40))
     assert [(n.id, n.pages) for n in store.notebooks()] == [("nb", 3), ("session-old-tab", 1)]
+
+
+def test_a_conversion_that_stops_half_way_is_undone(monkeypatch):
+    a = line_of_symbols("a", y=40)
+    file_from_before_notebooks((S, a))
+
+    class StopsHalfWay(sqlite3.Connection):
+        def execute(self, sql, *args):
+            if "user_version = " in sql:                                       # the last step
+                raise sqlite3.OperationalError("disk full")
+            return super().execute(sql, *args)
+
+    connect = sqlite3.connect
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite3, "connect", lambda *args, **kwargs: connect(*args, factory=StopsHalfWay, **kwargs))
+        with pytest.raises(sqlite3.OperationalError):
+            store.notebooks()
+    assert [n.id for n in store.notebooks()] == [S]
+    assert after_restart() == [s.id for s in a]
+
+
+def test_ink_an_older_version_adds_after_the_move_is_listed():
+    store.save_notebook("nb", "Physics")
+    store.add_strokes("nb", P, line_of_symbols("a", y=40))                     # which must not reset the name
+    store.reset()
+    db = sqlite3.connect(settings.pages_file)
+    db.execute("INSERT INTO strokes (session_id, page_id, stroke_id, stroke) VALUES ('session-new', ?, 'b-0', ?)",
+               (P, line_of_symbols("b", y=40)[0].model_dump_json()))
+    db.commit()
+    db.close()
+    assert [(n.id, n.name) for n in store.notebooks()] == [("session-new", "Untitled Notes"), ("nb", "Physics")]

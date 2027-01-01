@@ -49,6 +49,11 @@ export default function Notebook({ sessionId, pageNumber }) {
     }
   };
 
+  // A name that couldn't be saved is tried again when the link is back.
+  useEffect(() => {
+    if (link.connected && titleError) saveTitle();
+  }, [link.connected]);
+
   // Replaces the address, so the back button leaves the notebook instead of turning back every page.
   const goTo = (number) => window.location.replace(`#${sessionId}/${number}`);
   const addPage = () => {

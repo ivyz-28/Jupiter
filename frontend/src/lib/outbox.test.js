@@ -34,7 +34,9 @@ test("leftovers of pages that aren't open are sent in order, and kept if that fa
   keep(storage, "s", "page-1", { type: "add", strokes: [a] });
   keep(storage, "s", "page-2", { type: "add", strokes: [b] });
   keep(storage, "s", "page-2", { type: "remove", stroke_ids: ["b"] });
-  await sendLeftovers(storage, "s", "page-1", async () => { throw new Error("offline"); });
+  let tries = 0;
+  await sendLeftovers(storage, "s", "page-1", async () => { tries += 1; throw new Error("offline"); });
+  assert.equal(tries, 1); // the erase must not arrive before the ink it erases
   assert.equal(unsent(storage, "s", "page-2").length, 2);
   const sent = [];
   await sendLeftovers(storage, "s", "page-1", async (...args) => sent.push(args));

@@ -47,12 +47,13 @@ export default function Sheet({
   const hasInk = page.strokes.length > 0;
 
   let notice = null;
-  if (page.error) notice = { tone: "bad", text: page.error };
+  // First: every other message can wait.
+  if (page.onlyInTab && connected === false) notice = { tone: "bad", text: "Not connected, and this device has no room left to keep unsent ink. Don't reload or close this tab until the link is back." };
+  else if (page.error) notice = { tone: "bad", text: page.error };
   else if (titleError) notice = { tone: "bad", text: titleError };
   else if (compileError) notice = { tone: "bad", text: compileError };
   else if (result && !result.success) notice = { tone: "bad", text: result.message, log: result.log_tail };
   else if (result && result.message) notice = { tone: "info", text: result.message };
-  else if (page.onlyInTab && connected === false) notice = { tone: "bad", text: "Not connected, and this device has no room left to keep unsent ink. Don't reload or close this tab until the link is back." };
   else if (connected === false) notice = { tone: "info", text: "Not connected to the backend. Your ink is kept on this device and sent when the link is back." };
 
   return (

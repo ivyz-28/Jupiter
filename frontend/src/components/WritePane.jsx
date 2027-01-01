@@ -5,6 +5,7 @@ import { pointFromEvent, samplesOf, toPagePoint } from "../lib/pointerEvents";
 
 const ERASER_RADIUS = 9; // CSS px
 const MIN_STEP = 0.4; // page units: ignore samples closer than this to the previous one
+const SECOND_FINGER_MS = 250; // later than this, a second touch is a palm, not the start of a two-finger scroll
 const PALM_MS = 500; // a touch this soon after the Pencil is the hand holding it
 const PULL = 60; // CSS px: how far past the end of the page a finger has to pull...
 const PULL_HOLD_MS = 400; // ...and how long it has to stay there, to turn the page on release
@@ -139,17 +140,20 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
       }
       penAt.current = performance.now();
       scroll.current = null; // that touch was the palm
+      if (!active.current?.pen) active.current = null; // and so was that one, on the Pencil's first use
       pull(0);
     }
     if (event.pointerType === "touch") {
       if (active.current?.pen || performance.now() - penAt.current < PALM_MS) return;
+      if (active.current?.startedAt < performance.now() - SECOND_FINGER_MS) return;
       if (penSeen.current || active.current) {
         active.current = null; // a second finger: the first one wasn't drawing
         redraw();
         scroll.current = { pointerId: event.pointerId, y: event.clientY, top: containerRef.current.scrollTop, speed: 0, at: performance.now() };
         return;
       }
-      if (scroll.current) return;
+      if (scroll.current && scroll.current.pointerId !== null) return;
+      scroll.current = null; // stop gliding and write
     }
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (active.current) return; // one gesture at a time
@@ -241,7 +245,7 @@ export default function WritePane({ strokes, tool, color, width, onStroke, onEra
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={(event) => finish(event, true)}
-            onPointerCancel={(event) => finish(event, false)}
+            onPointerCancel={(event) => finish(event, event.pointerType === "pen")}
           />
           {ready && strokes.length === 0 && (
             <p className="write-hint">Write here. One expression per line, with a little space between lines.</p>

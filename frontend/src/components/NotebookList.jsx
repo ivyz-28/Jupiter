@@ -14,7 +14,11 @@ async function carryOverTitle(notebooks) {
   const title = old("title")?.trim();
   const mine = notebooks.find(({ id }) => id === old("session-id"));
   if (!title || title === DEFAULT_NAME || !mine || !/^Notebook \d+$/.test(mine.name)) return notebooks;
-  await saveNotebook(mine.id, title);
+  try {
+    await saveNotebook(mine.id, title);
+  } catch {
+    return notebooks; // the list matters more than the name
+  }
   localStorage.removeItem("jupiter-title");
   localStorage.removeItem("inktex-title");
   return notebooks.map((notebook) => (notebook === mine ? { ...mine, name: title } : notebook));
@@ -25,6 +29,7 @@ export default function NotebookList() {
   const [notebooks, setNotebooks] = useState(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     let disposed = false;
@@ -51,12 +56,14 @@ export default function NotebookList() {
 
   const create = async (event) => {
     event.preventDefault();
+    setCreating(true);
     const id = `notebook-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     try {
       await saveNotebook(id, name.trim() || DEFAULT_NAME);
       window.location.hash = id;
     } catch (failure) {
       setError(failure.message);
+      setCreating(false);
     }
   };
 
@@ -74,7 +81,7 @@ export default function NotebookList() {
         <form onSubmit={create}>
           <input className="title-input" value={name} maxLength={120} placeholder="Name" aria-label="Name of the new notebook"
             onChange={(event) => setName(event.target.value)} />
-          <button type="submit" className="btn is-primary">New notebook</button>
+          <button type="submit" className="btn is-primary" disabled={creating}>New notebook</button>
         </form>
         {notebooks?.length === 0 && <p>No notebooks yet. Name one and start writing.</p>}
         <ul>
