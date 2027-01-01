@@ -4,6 +4,7 @@ import sqlite3
 import pytest
 
 from app.core.config import settings
+from app.models.schemas import Notebook
 from app.services import store
 
 from .conftest import line_of_symbols
@@ -48,3 +49,52 @@ def test_a_damaged_file_is_an_error_not_an_empty_page():
     with pytest.raises(sqlite3.DatabaseError):
         store.get_page(S, P)
     assert settings.pages_file.read_bytes().startswith(b"this is not")
+
+
+def rows(file):
+    db = sqlite3.connect(file)
+    found = db.execute("SELECT * FROM strokes ORDER BY position").fetchall()
+    db.close()
+    return found
+
+
+def file_from_before_notebooks(*pages):
+    """A pages.db as version 0.2.0 wrote it."""
+    db = sqlite3.connect(settings.pages_file)
+    db.execute("CREATE TABLE strokes (position INTEGER PRIMARY KEY, session_id TEXT, "
+               "page_id TEXT, stroke_id TEXT, stroke TEXT, UNIQUE (session_id, page_id, stroke_id))")
+    for session, strokes in pages:
+        db.executemany("INSERT INTO strokes (session_id, page_id, stroke_id, stroke) VALUES (?, ?, ?, ?)",
+                       [(session, P, s.id, s.model_dump_json()) for s in strokes])
+    db.commit()
+    db.close()
+
+
+def test_pages_from_before_notebooks_each_become_one():
+    a, b = line_of_symbols("a", y=40), line_of_symbols("b", y=200)
+    file_from_before_notebooks(("session-z", a), ("session-b", b))
+    before = rows(settings.pages_file)
+    assert store.notebooks() == [Notebook(id="session-b", name="Notebook 2"), Notebook(id="session-z", name="Notebook 1")]
+    assert store.get_page("session-z", P).strokes == a and store.get_page("session-b", P).strokes == b
+    copy = settings.pages_file.with_name("pages.db.before-notebooks")
+    assert rows(copy) == rows(settings.pages_file) == before
+    store.save_notebook(Notebook(id="session-z", name="Physics"))
+    assert after_restart(session="session-z") == [s.id for s in a]
+    assert [n.name for n in store.notebooks()] == ["Notebook 2", "Physics"]     # not converted twice
+
+
+def test_a_conversion_that_fails_changes_nothing_and_can_be_tried_again():
+    a = line_of_symbols("a", y=40)
+    file_from_before_notebooks((S, a))
+    copy = settings.pages_file.with_name("pages.db.before-notebooks")
+    copy.mkdir()                                                               # the copy can't be made
+    with pytest.raises(sqlite3.OperationalError):
+        store.notebooks()
+    copy.rmdir()
+    assert [n.id for n in store.notebooks()] == [S]
+    assert after_restart() == [s.id for s in a]
+
+
+def test_ink_sent_to_an_unknown_notebook_can_still_be_found():
+    store.add_strokes("session-old-tab", P, line_of_symbols("a", y=40))
+    assert [n.id for n in store.notebooks()] == ["session-old-tab"]

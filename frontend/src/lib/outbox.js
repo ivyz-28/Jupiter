@@ -26,9 +26,29 @@ export function forget(storage, op) {
   storage.removeItem(op);
 }
 
+/**
+ * Send what is waiting for pages other than the open one, which sends its own.
+ * Stops at the first failure: the rest waits for the next time.
+ */
+export async function sendLeftovers(storage, openSessionId, openPageId, send) {
+  for (const change of waitingUnder(storage, PREFIX)) {
+    const [, sessionId, pageId] = change.op.split("/");
+    if (sessionId === openSessionId && pageId === openPageId) continue;
+    try {
+      await send(sessionId, pageId, change);
+    } catch {
+      return;
+    }
+    forget(storage, change.op);
+  }
+}
+
 /** What is still waiting for this page, oldest first. */
 export function unsent(storage, sessionId, pageId) {
-  const start = `${PREFIX}${sessionId}/${pageId}/`;
+  return waitingUnder(storage, `${PREFIX}${sessionId}/${pageId}/`);
+}
+
+function waitingUnder(storage, start) {
   return Array.from({ length: storage.length }, (_, i) => storage.key(i))
     .filter((key) => key?.startsWith(start))
     .sort()

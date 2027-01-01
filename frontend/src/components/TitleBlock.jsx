@@ -1,5 +1,5 @@
 /** A stamped drawing title block in place of an app header. */
-export default function TitleBlock({ title, onTitleChange, sessionId, pageId, connected, engine }) {
+export default function TitleBlock({ title, onTitleChange, onTitleDone, pageId, connected, engine }) {
   const today = new Date().toISOString().slice(0, 10);
   return (
     <header className="title-block">
@@ -7,13 +7,14 @@ export default function TitleBlock({ title, onTitleChange, sessionId, pageId, co
         <div className="wordmark">Jupiter</div>
         <div className="tagline">handwritten → LaTeX, live</div>
       </div>
+      <a className="btn" href="#">Notebooks</a>
       <label className="field field-title">
-        <span className="field-label">Title</span>
+        <span className="field-label">Notebook</span>
         <input className="title-input" value={title} maxLength={120} placeholder="Untitled Notes"
-          onChange={(event) => onTitleChange(event.target.value)} />
+          onChange={(event) => onTitleChange(event.target.value)} onBlur={onTitleDone}
+          onKeyDown={(event) => event.key === "Enter" && event.target.blur()} />
       </label>
       <div className="fields">
-        <Field label="Session" value={sessionId.replace(/^session-/, "")} />
         <Field label="Page" value={pageId.replace(/^page-/, "")} />
         <Field label="Date" value={today} />
         <Field label="Engine" value={engineLabel(engine)} tone={engine?.state === "stub" ? "bad" : undefined} />

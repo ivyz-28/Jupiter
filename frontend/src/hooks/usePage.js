@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getHealth, getPage, pageSocketUrl, recognizePage } from "../lib/api";
-import { applyUnsent, forget, keep, unsent } from "../lib/outbox";
+import { getHealth, getPage, pageSocketUrl, recognizePage, sendChange } from "../lib/api";
+import { applyUnsent, forget, keep, sendLeftovers, unsent } from "../lib/outbox";
 
 const EMPTY = { regions: [], results: [] };
 
@@ -93,6 +93,7 @@ export function usePage(sessionId, pageId) {
         setError("");
         waiting.current.forEach(send);
         send({ type: "recognize" });
+        sendLeftovers(localStorage, sessionId, pageId, sendChange);
       };
       socket.onmessage = onMessage;
       socket.onclose = () => {

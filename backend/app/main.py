@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api import compile as compile_api
-from app.api import export, recognize, strokes, ws
+from app.api import export, notebooks, recognize, strokes, ws
 from app.core.config import settings
 from app.services import recognition
 from app.services.compiler import find_engine
@@ -61,6 +61,7 @@ app = FastAPI(title="Jupiter API", description="Handwritten notes -> LaTeX", ver
 app.add_middleware(CORSMiddleware, allow_origin_regex=settings.allow_origin_regex,
                    allow_methods=["*"], allow_headers=["*"])
 
+app.include_router(notebooks.router)
 app.include_router(strokes.router)
 app.include_router(recognize.router)
 app.include_router(compile_api.router)

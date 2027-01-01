@@ -33,12 +33,19 @@ async function request(path, options) {
   return response.json();
 }
 
-const postJson = (path, body) =>
-  request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const json = (body) => ({ headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const postJson = (path, body) => request(path, { method: "POST", ...json(body) });
 
 export const getHealth = () => request("/api/health");
 export const getPage = (sessionId, pageId) => request(`/api/strokes/${sessionId}/${pageId}`);
 export const recognizePage = (sessionId, pageId) => request(`/api/recognize/${sessionId}/${pageId}`, { method: "POST" });
+export const getNotebooks = () => request("/api/notebooks");
+export const saveNotebook = (id, name) => request(`/api/notebooks/${id}`, { method: "PUT", ...json({ name }) });
+/** The same changes the WebSocket takes, for a page that isn't open. */
+export const sendChange = (sessionId, pageId, { type, strokes, stroke_ids }) =>
+  type === "add"
+    ? postJson("/api/strokes/ingest", { session_id: sessionId, page_id: pageId, strokes })
+    : postJson(`/api/strokes/${sessionId}/${pageId}/remove`, { stroke_ids });
 export const compileNotes = (sessionId, pageIds, title, author = "") =>
   postJson("/api/compile", { session_id: sessionId, page_ids: pageIds, title, author });
 

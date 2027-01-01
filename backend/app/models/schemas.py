@@ -58,6 +58,14 @@ class Stroke(BaseModel):
         return value
 
 
+class NotebookName(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class Notebook(NotebookName):
+    id: str                 # also the session_id of its pages
+
+
 class StrokeBatch(BaseModel):
     session_id: str
     page_id: str

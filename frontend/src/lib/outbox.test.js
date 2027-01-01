@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { applyUnsent, forget, keep, unsent } from "./outbox.js";
+import { applyUnsent, forget, keep, sendLeftovers, unsent } from "./outbox.js";
 
 function fakeStorage(limit = Infinity) {
   const items = new Map();
@@ -27,6 +27,20 @@ test("unsent changes survive a reload, in order, for their own page only", () =>
   assert.deepEqual(unsent(storage, "s", "page-1").map((change) => change.type), ["add", "remove"]);
   forget(storage, first.op);
   assert.deepEqual(unsent(storage, "s", "page-1").map((change) => change.type), ["remove"]);
+});
+
+test("leftovers of pages that aren't open are sent in order, and kept if that fails", async () => {
+  const storage = fakeStorage();
+  keep(storage, "s", "page-1", { type: "add", strokes: [a] });
+  keep(storage, "s", "page-2", { type: "add", strokes: [b] });
+  keep(storage, "s", "page-2", { type: "remove", stroke_ids: ["b"] });
+  await sendLeftovers(storage, "s", "page-1", async () => { throw new Error("offline"); });
+  assert.equal(unsent(storage, "s", "page-2").length, 2);
+  const sent = [];
+  await sendLeftovers(storage, "s", "page-1", async (...args) => sent.push(args));
+  assert.deepEqual(sent.map(([s, p, change]) => [s, p, change.type]), [["s", "page-2", "add"], ["s", "page-2", "remove"]]);
+  assert.equal(unsent(storage, "s", "page-2").length, 0);
+  assert.equal(unsent(storage, "s", "page-1").length, 1);
 });
 
 test("a full storage is reported, not thrown", () => {

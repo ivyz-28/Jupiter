@@ -77,6 +77,18 @@ button, input, select { font: inherit; color: inherit; }
 }
 .title-input:focus { outline: none; border-bottom: 1px solid var(--accent); }
 
+/* ---------- list of notebooks ---------- */
+.notebooks { flex: 1; overflow-y: auto; width: 100%; max-width: 620px; margin: 0 auto; padding: 28px 18px 40px; font-size: 13px; }
+.notebooks h1 { margin: 0 0 18px; font-size: 18px; }
+.notebooks form { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 22px; }
+.notebooks .btn { flex-shrink: 0; }
+.notebooks ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--seam); }
+.notebooks li a {
+  display: block; padding: 14px 4px; border-bottom: 1px solid var(--seam);
+  color: var(--ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere;
+}
+.notebooks li a:hover { background: var(--desk); }
+
 /* ---------- toolbar ---------- */
 .toolbar {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px;
@@ -86,7 +98,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn {
   font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
   padding: 7px 12px; min-height: 32px;
-  background: var(--paper); border: 1.5px solid var(--ink); border-radius: 2px; cursor: pointer;
+  color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); border-radius: 2px; cursor: pointer; text-decoration: none;
   touch-action: manipulation;
 }
 .btn:hover:not(:disabled):not(.is-active):not(.is-primary) { background: var(--desk); }
@@ -177,5 +189,5 @@ button, input, select { font: inherit; color: inherit; }
   .duplicate-pane { flex: 2; }
   .seam { flex-basis: 14px; }
   .seam::before { inset: 50% 0 auto 0; border-left: 0; border-top: 2px dashed var(--seam); }
-  .fields .field:nth-child(-n + 3) { display: none; }   /* keep engine + link */
+  .fields .field:nth-child(-n + 2) { display: none; }   /* keep engine + link */
 }

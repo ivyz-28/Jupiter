@@ -138,6 +138,17 @@ def test_compile_without_latex_reports_how_to_fix_it(monkeypatch):
     assert client.get(f"/api/export/{S}/pdf").status_code == 404
 
 
+
+def test_notebooks_are_created_renamed_and_listed():
+    assert client.get("/api/notebooks").json() == []
+    assert client.put("/api/notebooks/nb-1", json={"name": "Mechanics"}).json() == {"id": "nb-1", "name": "Mechanics"}
+    client.put("/api/notebooks/nb-2", json={"name": "Maths"})
+    client.put("/api/notebooks/nb-1", json={"name": "Mechanics II"})
+    assert [n["name"] for n in client.get("/api/notebooks").json()] == ["Maths", "Mechanics II"]
+    assert client.put("/api/notebooks/nb 1", json={"name": "x"}).status_code == 422
+    assert client.put("/api/notebooks/nb-1", json={"name": ""}).status_code == 422
+
+
 def test_cors_allows_lan_origins_only():
     def allowed(origin):
         response = client.get("/api/health", headers={"Origin": origin})
