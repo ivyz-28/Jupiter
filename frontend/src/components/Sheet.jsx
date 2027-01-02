@@ -70,6 +70,7 @@ export default function Sheet({
       const strokes = ink.current;
       const result = await compileNotes(sessionId, pageIds.split(","), title);
       setCompiled({ result, strokes, pageIds });
+      if (ink.current !== strokes) setCompileError("This page changed while the PDF was being made. Press Compile PDF again to include the change.");
     } catch (failure) {
       setCompiled(null);
       setCompileError(failure.message);

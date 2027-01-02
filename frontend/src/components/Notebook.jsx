@@ -11,6 +11,7 @@ import TitleBlock from "./TitleBlock";
 export const DEFAULT_NAME = "Untitled Notes";
 export const REFRESH_MS = 3000; // how soon a name or page from another device shows
 export const NOTICE_MS = 10000; // how long a deletion can be undone from its notice
+const RESULT_MS = 10000; // how long there is to download a PDF before the LaTeX view follows the writing again
 const DRAWS = ["pen", "sketch", "shape"];
 export const lastKnown = new Map(); // the pages of every notebook this tab has listed or opened, to use until the backend answers
 
@@ -38,9 +39,14 @@ export default function Notebook({ sessionId, pageNumber }) {
   const [menuSlot, setMenuSlot] = useState(null);
   const [refresh, setRefresh] = useState(0);
   const polls = useRef({ asked: 0, newest: 0 }); // a late answer must not undo a newer one, or a change made here
-  // { page: whose ink changed last, on any device; writes: how often any did; left: that page, if the LaTeX view was turned away from it by hand }
+  // { page: whose ink changed last, on any device; writes: how often any did; left: that page, if the LaTeX view was turned away from it by hand;
+  // stay: until when the LaTeX view doesn't follow, for the sake of a PDF }
   const written = useRef({});
   const [compiling, setCompiling] = useState(false);
+  const onCompiling = useCallback((on) => {
+    setCompiling(on);
+    written.current.stay = on ? Infinity : Date.now() + RESULT_MS;
+  }, []);
 
   /** Send the name if it is waiting. It stays on this device until the backend has it. */
   const sendName = useCallback(async () => {
@@ -83,14 +89,14 @@ export default function Notebook({ sessionId, pageNumber }) {
         setTitle((shown) => (shown === before ? found.name : shown)); // not while it is being changed here
         setCount((known) => Math.max(known ?? 1, found.pages));
         setDeleted(found.deleted_pages);
-        const { writes, left } = written.current;
-        written.current = { page: found.writing, writes: found.writes, left: left === found.writing ? left : undefined };
-        if (view === "latex" && !compiling && writes !== undefined && found.writes !== writes && found.writing !== left
+        const { writes, left, stay = 0 } = written.current;
+        written.current = { stay, page: found.writing, writes: found.writes, left: left === found.writing ? left : undefined };
+        if (view === "latex" && Date.now() > stay && writes !== undefined && found.writes !== writes && found.writing !== left
           && pagesLeft(found.pages, found.deleted_pages).includes(found.writing)) goTo(found.writing);
         return count > found.pages ? extendNotebook(sessionId, count) : undefined; // pages added while offline
       })
       .catch(() => {});
-  }, [connected, sessionId, pageNumber, count, view, compiling, sendName, goTo, refresh]);
+  }, [connected, sessionId, pageNumber, count, view, sendName, goTo, refresh]);
 
   // A deleted page is left, whoever deleted it. Not before its unsent ink is sent, which takes it back.
   useEffect(() => {
@@ -174,7 +180,7 @@ export default function Notebook({ sessionId, pageNumber }) {
         view={view} onViewChange={changeView} connected={connected} menuRef={setMenuSlot} />
       <Sheet key={`${sessionId}/${pageNumber}`} sessionId={sessionId} pageNumber={pageNumber} pages={pages} countKnown={count !== null}
         title={title.trim() || DEFAULT_NAME} titleError={titleError} note={note && (note.at ?? pageNumber) === pageNumber ? note : null}
-        onConnected={setConnected} view={view} menuSlot={menuSlot} compiling={compiling} onCompiling={setCompiling}
+        onConnected={setConnected} view={view} menuSlot={menuSlot} compiling={compiling} onCompiling={onCompiling}
         pen={pen} onPenChange={changePen} fingerDraws={fingerDraws === "1"} onFingerDrawsChange={(on) => setFingerDraws(on ? "1" : "0")}
         showSource={showSource} onToggleSource={() => setShowSource((value) => !value)}
         onDelete={deletePage} deletedCount={deleted.length} onShowDeleted={() => setShowDeleted(true)}

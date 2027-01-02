@@ -70,7 +70,8 @@ export default function WritePane({
   const strokesRef = useRef(strokes);
   const painted = useRef([]); // the strokes on the canvas
   const pixels = useRef(0); // canvas pixels per page unit
-  const unitWas = useRef(0);
+  const corner = useRef({ x: 0, y: 0 }); // the top left of the pane, in page units
+  const placed = useRef({}); // how far the page could be scrolled for it
   // The gesture in progress: { pointerId, touch, pen, contact, startedAt, place, spot } and one of
   // { stroke, rough } writing, { hidden, at } erasing, { loop, path } selecting, { drag, hidden } moving ink.
   // `hidden` are ids of ink that the page doesn't show for now.
@@ -164,11 +165,11 @@ export default function WritePane({
     canvas.getContext("2d").setTransform(pixels.current, 0, 0, pixels.current, 0, 0);
     painted.current = visible();
     if (pixels.current) drawInside({ x0: 0, y0: 0, x1: pageWidth, y1: pageHeight });
-    if (unitWas.current) { // turning the iPad keeps the place on the page
-      containerRef.current.scrollTop *= unit / unitWas.current;
-      containerRef.current.scrollLeft *= unit / unitWas.current;
-    }
-    unitWas.current = unit;
+    // Turning the iPad keeps the place on the page, and turning it back finds it again.
+    const container = containerRef.current;
+    container.scrollTop = corner.current.y * unit;
+    container.scrollLeft = corner.current.x * unit;
+    placed.current = { top: container.scrollTop, left: container.scrollLeft };
   }, [pageWidth, pageHeight, unit]);
 
   useLayoutEffect(() => {
@@ -378,7 +379,17 @@ export default function WritePane({
     pageRef.current.style.transform = "";
     container.scrollLeft = -x;
     container.scrollTop = -y;
+    corner.current = { x: container.scrollLeft / (fit * keptZoom), y: container.scrollTop / (fit * keptZoom) };
     placeDelete();
+  };
+
+  const onScroll = () => {
+    placeDelete();
+    const { clientWidth, clientHeight, scrollLeft, scrollTop } = containerRef.current;
+    if (clientWidth !== paneWidth || clientHeight !== paneHeight) return; // the browser did it, as the pane changed size
+    if (scrollTop === placed.current.top && scrollLeft === placed.current.left) return;
+    placed.current = {};
+    corner.current = { x: scrollLeft / unit, y: scrollTop / unit };
   };
 
   const resetZoom = () => {
@@ -571,10 +582,10 @@ export default function WritePane({
         return;
       }
       if (scrolling && !event.isPrimary) {
-        const [resting] = scrolling.fingers;
-        if (scrolling.fingers.length > 1) return; // a third finger
+        const [resting, second] = scrolling.fingers;
         const together = performance.now() - (scrolling.moving ? scrolling.at : scrolling.since) < SECOND_FINGER_MS;
-        startScroll(together ? [resting, finger] : [finger]); // the first one may be a palm
+        if (together && second) return; // a third finger
+        startScroll(together ? [resting, finger] : [finger]); // what rested may be a palm
         return;
       }
       if ((penSeen.current && !fingerDraws) || event.target !== canvas) {
@@ -758,7 +769,7 @@ export default function WritePane({
         ref={containerRef}
         className="scroller"
         style={{ overflowX: zoom > 1 ? "auto" : "hidden" }} // rounding can make a page that fits a little too wide
-        onScroll={placeDelete}
+        onScroll={onScroll}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => finish(event, true)}
