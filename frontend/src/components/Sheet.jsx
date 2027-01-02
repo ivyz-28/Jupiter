@@ -114,7 +114,8 @@ export default function Sheet({
       <main className="plies">
         {writes && (
           <WritePane strokes={page.strokes} tool={pen.tool} color={pen.color} width={pen.width}
-            onStroke={page.addStroke} onErase={page.eraseStrokes} onMove={page.moveStrokes} ready={page.loaded}
+            onStroke={page.addStroke} onErase={page.eraseStrokes} onMove={page.moveStrokes}
+            hint={page.loaded && (typeset ? "Write here. One expression per line, with a little space between lines." : "Write here.")}
             fingerDraws={fingerDraws} pullUp={pullUp} pullDown={pullDown} />
         )}
         {writes && typeset && <PerforationSeam />}

@@ -39,8 +39,8 @@ export default function DuplicatePane({
           title="Read the handwriting on this page again" onClick={onRecognize}>
           Read again
         </button>
-        <button type="button" className="btn" aria-pressed={showSource} title="Show the LaTeX under each line" onClick={onToggleSource}>
-          LaTeX
+        <button type="button" className="btn" aria-pressed={showSource} title="Show the LaTeX code under each line" onClick={onToggleSource}>
+          Code
         </button>
         <Download className="btn" href={texUrl}>Source .tex</Download>
         <Download className="btn" href={pdfUrl}>Typeset .pdf</Download>

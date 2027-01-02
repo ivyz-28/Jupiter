@@ -225,7 +225,7 @@ button, input, select { font: inherit; color: inherit; }
 .over-ink .eraser-ring { stroke: var(--danger); stroke-width: 1px; }
 .over-page {
   position: absolute; z-index: 1; min-width: 44px; min-height: 36px; padding: 0 12px; cursor: pointer;
-  border: 1px solid var(--accent); border-radius: 0; background: var(--paper); color: var(--accent);
+  border: 1px solid var(--accent); border-radius: 8px; background: var(--paper); color: var(--accent);
   font-size: 11.5px; font-weight: 600; box-shadow: 0 1px 4px rgb(32 36 43 / 0.2);
 }
 .zoom-reset { top: 8px; right: 18px; }

@@ -57,7 +57,7 @@ function slide(element, frames, duration) {
  * returns the ids that the moved ink has from then on.
  */
 export default function WritePane({
-  strokes, tool, color, width, onStroke, onErase, onMove, ready, fingerDraws = false, pullUp, pullDown,
+  strokes, tool, color, width, onStroke, onErase, onMove, hint, fingerDraws = false, pullUp, pullDown,
 }) {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
@@ -765,9 +765,7 @@ export default function WritePane({
                   width={chosenBox.x1 - chosenBox.x0} height={chosenBox.y1 - chosenBox.y0} />
               )}
             </svg>
-            {ready && strokes.length === 0 && (
-              <p className="write-hint">Write here. One expression per line, with a little space between lines.</p>
-            )}
+            {hint && strokes.length === 0 && <p className="write-hint">{hint}</p>}
           </div>
         </div>
       </div>
