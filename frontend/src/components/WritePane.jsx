@@ -549,6 +549,14 @@ export default function WritePane({
     };
   };
 
+  /** Is this on the lassoed ink, or close enough to drag it? */
+  const onChosen = (event) => {
+    if (tool !== "lasso" || !chosenBox) return false;
+    const at = toPagePoint(event, canvasRef.current, size);
+    const edge = PINCH_SLOP / 2 / unit;
+    return overlap(chosenBox, { x0: at.x - edge, y0: at.y - edge, x1: at.x + edge, y1: at.y + edge });
+  };
+
   const onPointerDown = (event) => {
     document.activeElement?.blur(); // touching the page doesn't: finishes typing a name, and saves it
     const finger = event.pointerType === "touch" && { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -589,7 +597,7 @@ export default function WritePane({
         startScroll(together ? [resting, finger] : [finger]); // what rested may be a palm
         return;
       }
-      if ((penSeen.current && !fingerDraws) || event.target !== canvas) {
+      if ((penSeen.current && !fingerDraws && !onChosen(event)) || event.target !== canvas) {
         startScroll([finger]);
         return;
       }
@@ -620,11 +628,8 @@ export default function WritePane({
       gesture.hidden = new Set();
       eraseTo(event);
     } else if (tool === "lasso") {
-      const at = toPagePoint(event, place, size);
-      const edge = PINCH_SLOP / 2 / unit;
-      const near = { x0: at.x - edge, y0: at.y - edge, x1: at.x + edge, y1: at.y + edge };
-      if (chosenBox && overlap(chosenBox, near)) {
-        gesture.drag = { from: at, ids: chosen.map((stroke) => stroke.id), box: boundingBox(chosen), dx: 0, dy: 0 };
+      if (onChosen(event)) {
+        gesture.drag = { from: toPagePoint(event, place, size), ids: chosen.map((stroke) => stroke.id), box: boundingBox(chosen), dx: 0, dy: 0 };
       } else {
         Object.assign(gesture, { loop: [], path: "" });
         loopTo(event);
