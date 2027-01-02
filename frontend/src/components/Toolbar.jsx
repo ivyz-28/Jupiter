@@ -1,63 +1,61 @@
+import Icon from "./Icon";
+
 const TOOLS = [
-  { id: "pen", label: "Pen", hint: "Handwriting: read and typeset" },
-  { id: "sketch", label: "Sketch", hint: "Diagrams: kept as a drawing, not read as math" },
-  { id: "eraser", label: "Eraser", hint: "Remove the strokes you touch" },
+  { id: "lasso", label: "Lasso", hint: "Lasso: draw around ink to select it" },
+  { id: "pen", label: "Pen", hint: "Pen: handwriting, read and typeset" },
+  { id: "sketch", label: "Sketch", hint: "Sketch: kept as a drawing, not read as maths" },
+  { id: "eraser", label: "Eraser", hint: "Eraser: removes the strokes you touch" },
+  { id: "shape", label: "Shapes", hint: "Shapes: rough lines, boxes and circles become clean" },
+];
+const WIDTHS = [{ value: 1.5, label: "Fine" }, { value: 2.5, label: "Medium" }, { value: 4, label: "Bold" }];
+const COLORS = [
+  { value: "#20242B", label: "Black" },
+  { value: "#2B6CB8", label: "Blue" },
+  { value: "#C23B2E", label: "Red" },
+  { value: "#2F855A", label: "Green" },
+  { value: "#D07A00", label: "Orange" },
 ];
 
-/** Drafting-table controls: square stamped buttons, monospace labels. */
-export default function Toolbar({
-  tool, onToolChange, color, onColorChange, width, onWidthChange,
-  canUndo, onUndo, canClear, onClear,
-  onRecognize, recognizing, canRecognize, onCompile, compiling, canCompile,
-  showSource, onToggleSource,
-  handwritingUrl, texUrl, pdfUrl,
-}) {
+/** The writing tools, for the page below. */
+export default function Toolbar({ pen, onPenChange, canUndo, onUndo, canRedo, onRedo }) {
+  const custom = !COLORS.some(({ value }) => value === pen.color);
   return (
     <div className="toolbar" role="toolbar" aria-label="Tools">
-      <div className="toolbar-group">
-        {TOOLS.map(({ id, label, hint }) => (
-          <button key={id} type="button" className={`btn ${tool === id ? "is-active" : ""}`} aria-pressed={tool === id}
-            title={hint} onClick={() => onToolChange(id)}>
-            {label}
-          </button>
-        ))}
-        <input type="color" className="swatch" value={color} title="Ink colour" aria-label="Ink colour"
-          onChange={(event) => onColorChange(event.target.value)} />
-        <select className="select" value={width} title="Pen width" aria-label="Pen width"
-          onChange={(event) => onWidthChange(Number(event.target.value))}>
-          <option value={1.5}>Fine</option>
-          <option value={2.5}>Medium</option>
-          <option value={4}>Bold</option>
-        </select>
-        <button type="button" className="btn" disabled={!canUndo} onClick={onUndo}>Undo</button>
-        <button type="button" className="btn" disabled={!canClear} onClick={onClear}>Clear</button>
+      <div className="pill">
+        <button type="button" className="icon-btn" aria-label="Undo" title="Undo" disabled={!canUndo}
+          onClick={onUndo}><Icon name="undo" /></button>
+        <button type="button" className="icon-btn" aria-label="Redo" title="Redo" disabled={!canRedo}
+          onClick={onRedo}><Icon name="redo" /></button>
       </div>
-
-      <div className="toolbar-group">
-        <button type="button" className="btn" disabled={recognizing || !canRecognize} onClick={onRecognize}>
-          {recognizing ? "Reading…" : "Recognize"}
-        </button>
-        <button type="button" className="btn is-primary" disabled={compiling || !canCompile} onClick={onCompile}>
-          {compiling ? "Compiling…" : "Compile PDF"}
-        </button>
-        <button type="button" className={`btn ${showSource ? "is-active" : ""}`} aria-pressed={showSource}
-          title="Show the LaTeX under each line" onClick={onToggleSource}>
-          LaTeX
-        </button>
-      </div>
-
-      <div className="toolbar-group">
-        <Download href={handwritingUrl}>Original .png</Download>
-        <Download href={texUrl}>Source .tex</Download>
-        <Download href={pdfUrl} primary>Typeset .pdf</Download>
+      <div className="pill">
+        <div className="tools">
+          {TOOLS.map(({ id, label, hint }) => (
+            <button key={id} type="button" className="icon-btn" aria-label={label} title={hint} aria-pressed={pen.tool === id}
+              onClick={() => onPenChange({ tool: id })}>
+              <Icon name={id} />
+            </button>
+          ))}
+        </div>
+        <div className="widths" role="group" aria-label="Pen width">
+          {WIDTHS.map(({ value, label }) => (
+            <button key={value} type="button" className="icon-btn" aria-label={label} title={label} aria-pressed={pen.width === value}
+              onClick={() => onPenChange({ width: value })}>
+              <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" style={{ strokeWidth: value }} /></svg>
+            </button>
+          ))}
+        </div>
+        <div className="colors" role="group" aria-label="Ink colour">
+          {COLORS.map(({ value, label }) => (
+            <button key={value} type="button" className="color" aria-label={label} title={label} aria-pressed={pen.color === value}
+              style={{ "--color": value }} onClick={() => onPenChange({ color: value })} />
+          ))}
+          <label className={`color is-custom ${custom ? "is-active" : ""}`} title="Custom colour"
+            style={{ "--color": custom ? pen.color : "transparent" }}>
+            <input type="color" value={pen.color} aria-label="Custom colour"
+              onChange={(event) => onPenChange({ color: event.target.value })} />
+          </label>
+        </div>
       </div>
     </div>
   );
-}
-
-/** A download link; shown greyed out (and inert) until there is something to download. */
-function Download({ href, primary, children }) {
-  const className = `download ${primary ? "is-primary" : ""}`;
-  if (!href) return <span className={`${className} is-disabled`} aria-disabled="true">⤓ {children}</span>;
-  return <a className={className} href={href} target="_blank" rel="noreferrer">⤓ {children}</a>;
 }

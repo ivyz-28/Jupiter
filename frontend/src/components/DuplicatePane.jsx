@@ -3,14 +3,19 @@ import "katex/dist/katex.min.css";
 import { useMemo } from "react";
 
 import { boundingBox, strokePath } from "../lib/ink";
+import Download from "./Download";
 
 const LOW_CONFIDENCE = 0.6;
 
 /**
  * The duplicate ply: what the handwriting was read as, typeset.
  * Each handwriting line is rendered with KaTeX; sketches are shown as drawn.
+ * Everything about LaTeX is in its header.
  */
-export default function DuplicatePane({ recognition, strokes, engine, connected, recognizing, showSource }) {
+export default function DuplicatePane({
+  recognition, strokes, engine, connected, onRecognize, recognizing, canRecognize,
+  onCompile, compiling, canCompile, showSource, onToggleSource, texUrl, pdfUrl,
+}) {
   const lines = useMemo(() => {
     const results = new Map(recognition.results.map((result) => [result.region_id, result]));
     return [...recognition.regions]
@@ -23,9 +28,23 @@ export default function DuplicatePane({ recognition, strokes, engine, connected,
   return (
     <section className="duplicate-pane" aria-label="Typeset preview">
       <header className="ply-label">
-        <span>Duplicate — typeset preview</span>
-        {recognizing && <span className="ply-busy">reading…</span>}
+        <span>Typeset</span>
+        <span className={recognizing ? "ply-busy" : ""}>{recognizing ? "reading…" : engineLabel(engine)}</span>
       </header>
+      <div className="ply-actions" role="toolbar" aria-label="Typesetting">
+        <button type="button" className="btn is-primary" disabled={compiling || !canCompile} onClick={onCompile}>
+          {compiling ? "Compiling…" : "Compile PDF"}
+        </button>
+        <button type="button" className="btn" disabled={recognizing || !canRecognize} aria-label="Recognize"
+          title="Read the handwriting on this page again" onClick={onRecognize}>
+          Read again
+        </button>
+        <button type="button" className="btn" aria-pressed={showSource} title="Show the LaTeX under each line" onClick={onToggleSource}>
+          LaTeX
+        </button>
+        <Download className="btn" href={texUrl}>Source .tex</Download>
+        <Download className="btn" href={pdfUrl}>Typeset .pdf</Download>
+      </div>
       {connected === false ? (
         <p className="engine-note is-warning" role="status">
           Typesetting is waiting. Your handwriting is read on the computer that runs Jupiter, so new lines appear here by themselves once it can be reached again.
@@ -47,6 +66,13 @@ export default function DuplicatePane({ recognition, strokes, engine, connected,
       </div>
     </section>
   );
+}
+
+function engineLabel(engine) {
+  if (!engine) return "";
+  if (engine.state === "loading") return "Engine loading";
+  if (engine.state === "stub") return "No engine";
+  return engine.device ? `${engine.engine} · ${engine.device}` : engine.engine;
 }
 
 function EngineNote({ engine }) {
