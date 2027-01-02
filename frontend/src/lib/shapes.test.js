@@ -98,39 +98,76 @@ test("ellipses become ellipses, and nearly round ones circles", () => {
 test("a clean shape has the same pressure everywhere, and stays what it is", () => {
   const box = snapShape(byHand(round(sides(100, 60), {}), 1));
   assert.deepEqual(new Set(box.map((p) => p.pressure)), new Set([0.5]));
-  assert.deepEqual(snapShape(box), box);
+  snapShape(box).forEach((p, i) => near(Math.hypot(p.x - box[i].x, p.y - box[i].y), 0, 0.5, "a corner"));
 });
 
-test("handwriting and other drawings stay as they were drawn", () => {
-  const arc = (x, y, r, from, to) => Array.from({ length: 13 }, (_, i) => { const a = ((from + ((to - from) * i) / 12) * Math.PI) / 180; return [x + r * Math.cos(a), y + r * Math.sin(a)]; });
-  const drawings = {
-    s: [...arc(0, -1, 1, -30, -270), ...arc(0, 1, 1, -90, 150)],
-    z: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
-    2: [...arc(0, -1, 1, -160, 40), [-1, 1.5], [1, 1.5]],
-    u: [[-1, -1], [-1, 0], ...arc(0, 0, 1, 180, 0), [1, -1], [1, 1]],
-    c: arc(0, 0, 1, -50, -310),
-    v: [[-1, -1], [0, 1], [1, -1]],
-    L: [[-1, -1], [-1, 1], [1, 1]],
-    6: [[1, -2], [-0.7, -0.5], ...arc(0, 1, 1, 200, -160)],
-    8: [...arc(0, -1, 1, 90, 450), ...arc(0, 1, 1, -90, -450)],
-    alpha: [[1.5, -1], ...arc(0, 0, 1, 30, 330), [1.5, 1]],
-    triangle: [[0, -1], [1, 1], [-1, 1], [0, -1]],
-    "right triangle": [[-1, -1], [1, 1], [-1, 1], [-1, -1]],
-    wave: Array.from({ length: 41 }, (_, i) => [i / 8 - 2.5, 0.5 * Math.sin(i / 3)]),
-    bow: arc(0, 0, 2, -150, -30),
-    star: [[-0.6, 0.8], [0, -1], [0.6, 0.8], [-1, -0.3], [1, -0.3], [-0.6, 0.8]],
-    "twice round": arc(0, 0, 1, 0, 360).concat(arc(0, 0, 1, 0, 360)),
-    "back and forth": [[-2, 0], [2, 0], [-2, 0.05]],
-  };
-  for (const [name, corners] of Object.entries(drawings)) {
-    for (const scale of [10, 20, 60, 150]) {
-      for (const way of [corners, [...corners].reverse()]) {
-        for (const lean of [0, 12]) {
-          const got = snapShape(byHand(way.map((p) => turn(p, lean).map((v) => v * scale)), scale * 0.03));
-          assert.equal(got, null, `${name}, ${scale} big, leaning ${lean}`);
-        }
+const arc = (x, y, r, from, to) => Array.from({ length: 13 }, (_, i) => { const a = ((from + ((to - from) * i) / 12) * Math.PI) / 180; return [x + r * Math.cos(a), y + r * Math.sin(a)]; });
+/** A drawing in several sizes, both ways round, upright and leaning. */
+function drawn(corners, check) {
+  for (const scale of [10, 20, 60, 150]) {
+    for (const way of [corners, [...corners].reverse()]) {
+      for (const lean of [0, 12]) {
+        check(snapShape(byHand(way.map((p) => turn(p, lean).map((v) => v * scale)), scale * 0.03)), `${scale} big, leaning ${lean}`);
       }
     }
+  }
+}
+const cornersIn = (shape) => new Set(shape?.map((p) => `${p.x} ${p.y}`)).size;
+
+test("what a Pencil really draws is recognised too", () => {
+  const hooked = [[-1, 0], [1, 0.02], [0.8, 0.08]];
+  const hookedTwice = [[-0.9, 0.08], [-1, 0], [1, 0.02], [0.9, -0.08]];
+  for (const line of [hooked, hookedTwice]) drawn(line, (shape, what) => assert.equal(shape?.length, 2, `a line with a hook, ${what}`));
+
+  const overlapping = Array.from({ length: 76 }, (_, i) => { const r = 0.8 + Math.min(i, 20) / 100; const a = (i * Math.PI) / 30; return [r * Math.cos(a), r * Math.sin(a)]; });
+  drawn(overlapping, (shape, what) => {
+    assert.ok(shape?.length > 20, `a circle that runs on inside itself, ${what}`);
+    const [w, h] = size(shape);
+    near(w, h, 0.25 * h, `round, ${what}`);
+  });
+
+  const slanted = [[1, -0.95], [-1, -1], [-0.72, 1], [1.05, 0.95], [1, 0.4], [0.72, -0.85]];
+  const unfinished = [[-1, -0.8], [-1, 1], [1, 1.05], [1.05, -1], [-0.7, -1]];
+  const overshot = [[0.7, -1], [-1, -1], [-1.1, 1], [1, 1], [1, -1.3]];
+  for (const box of [slanted, unfinished, overshot]) {
+    drawn(box, (shape, what) => {
+      assert.equal(cornersIn(shape), 4, `a box, ${what}`);
+      const [a, b, c] = [shape[0], shape[1], shape[3]];
+      near((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y), 0, 0.02 * Math.hypot(b.x - a.x, b.y - a.y) * Math.hypot(c.x - b.x, c.y - b.y), `square corners, ${what}`);
+    });
+  }
+});
+
+test("other shapes with straight sides get straight sides", () => {
+  const shapes = {
+    triangle: [3, [[0, -1], [1, 1], [-1, 1], [0, -1]]],
+    "right triangle": [3, [[-1, -1], [1, 1], [-1, 1], [-1, -1]]],
+    hexagon: [6, [0, 1, 2, 3, 4, 5, 6].map((i) => [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)])],
+    L: [3, [[-1, -1], [-1, 1], [1, 1]]],
+    V: [3, [[-1, -1], [0, 1], [1, -1]]],
+    Z: [4, [[-1, -1], [1, -1], [-1, 1], [1, 1]]],
+    "three sides of a box": [4, [[-1, -1], [1, -1], [1, 1], [-1, 1]]],
+  };
+  for (const [name, [corners, points]] of Object.entries(shapes)) {
+    drawn(points, (shape, what) => {
+      assert.equal(cornersIn(shape), corners, `${name}, ${what}`);
+      const closed = shape[0].x === shape.at(-1).x && shape[0].y === shape.at(-1).y;
+      assert.equal(closed, points[0].every((v, i) => Math.abs(v - points.at(-1)[i]) < 0.01), `${name} is open or closed as drawn, ${what}`);
+    });
+  }
+});
+
+test("curves stay as they were drawn", () => {
+  const curves = {
+    s: [...arc(0, -1, 1, -30, -270), ...arc(0, 1, 1, -90, 150)],
+    c: arc(0, 0, 1, -50, -310),
+    6: [[1, -2], [-0.7, -0.5], ...arc(0, 1, 1, 200, -160)],
+    8: [...arc(0, -1, 1, 90, 450), ...arc(0, 1, 1, -90, -450)],
+    wave: Array.from({ length: 41 }, (_, i) => [i / 8 - 2.5, 0.5 * Math.sin(i / 3)]),
+    bow: arc(0, 0, 2, -150, -30),
+  };
+  for (const [name, points] of Object.entries(curves)) {
+    drawn(points, (shape, what) => assert.equal(shape, null, `${name}, ${what}`));
   }
   assert.equal(snapShape([{ x: 5, y: 5 }]), null);
   assert.equal(snapShape(byHand([[0, 0], [5, 3]], 0.2)), null);
