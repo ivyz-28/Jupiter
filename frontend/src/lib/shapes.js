@@ -27,8 +27,18 @@ export function snapShape(points) {
   if (size < SMALLEST) return null;
   const path = evenly(points, SAMPLES);
   const clean = snapLine(path) ?? snapClosed(path, size) ?? snapOpen(path);
-  return clean && clean.map(({ x, y }) => ({ x: hundredths(x), y: hundredths(y), pressure: PRESSURE }));
+  // Something else, like an arrow or a spiral, if part of the drawing isn't on the clean shape.
+  if (!clean || path.some((p) => awayFrom(clean, p) > 0.15 * size)) return null;
+  return clean.map(({ x, y }) => ({ x: hundredths(x), y: hundredths(y), pressure: PRESSURE }));
 }
+
+/** How far a point is from a path. */
+const awayFrom = (path, p) => Math.min(...path.slice(1).map((b, i) => {
+  const a = path[i];
+  const [x, y] = [b.x - a.x, b.y - a.y];
+  const t = Math.min(Math.max(((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1), 0), 1);
+  return Math.hypot(a.x + t * x - p.x, a.y + t * y - p.y);
+}));
 
 /** As many points at equal distances along the stroke: where the pen was slow there are more of them. */
 function evenly(points, count) {
@@ -161,6 +171,8 @@ function snapOpen(path) {
     const ends = [path[0], path[path.length - 1]].map((p, i) => onLine(p, lines[i && count - 1]));
     const points = [ends[0], ...corners, ends[1]];
     const side = lengthOf(points) / count;
+    // The pen goes through a corner, but cuts across where a curve only comes close to one.
+    if (corners.some((corner) => awayFrom(drawn, corner) > 0.07 * side)) continue;
     if (Math.sqrt(off / drawn.length) < 0.03 * side + 0.5 && lengthOf(points) < 1.25 * lengthOf(path)) return sharp(level(points, false));
   }
   return null;

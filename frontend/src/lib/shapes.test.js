@@ -165,6 +165,10 @@ test("curves stay as they were drawn", () => {
     8: [...arc(0, -1, 1, 90, 450), ...arc(0, 1, 1, -90, -450)],
     wave: Array.from({ length: 41 }, (_, i) => [i / 8 - 2.5, 0.5 * Math.sin(i / 3)]),
     bow: arc(0, 0, 2, -150, -30),
+    "one wave": Array.from({ length: 41 }, (_, i) => [i / 10 - 2, Math.sin((i * Math.PI) / 20)]),
+    cubic: Array.from({ length: 41 }, (_, i) => { const x = i / 15 - 4 / 3; return [x, 1.5 * (x ** 3 - x)]; }),
+    u: [[-1, -2], ...arc(0, 0, 1, 180, 0), [1, -2]],
+    spiral: Array.from({ length: 81 }, (_, i) => [(i / 80) * Math.cos(i / 5), (i / 80) * Math.sin(i / 5)]),
   };
   for (const [name, points] of Object.entries(curves)) {
     drawn(points, (shape, what) => assert.equal(shape, null, `${name}, ${what}`));
