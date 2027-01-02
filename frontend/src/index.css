@@ -198,12 +198,17 @@ button, input, select { font: inherit; color: inherit; }
 /* ---------- original sheet ---------- */
 .write-pane { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--desk); }
 /* in front of .pull, which a pulled page uncovers */
-.scroller { position: relative; height: 100%; overflow: hidden scroll; overscroll-behavior: contain; }
-.page-box { overflow: hidden; } /* a page that slides doesn't change how far the pane scrolls */
+.scroller {
+  position: relative; height: 100%; overflow-y: scroll; overscroll-behavior: contain;
+  /* It owns every gesture: no browser scrolling, zooming or text selection under the pen. */
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.page-box { margin: 0 auto; overflow: hidden; } /* a page that slides doesn't change how far the pane scrolls */
+.is-zooming .page-box { overflow: visible; }
 /* --unit is the size on screen of one page unit, so the rules scale with the ink */
 .page {
   --rule: calc(28 * var(--unit)); --rule-major: calc(140 * var(--unit));
-  position: relative; height: 100%; box-shadow: 0 1px 0 var(--seam);
+  position: relative; height: 100%; box-shadow: 0 1px 0 var(--seam); transform-origin: 0 0;
   background:
     repeating-linear-gradient(180deg, var(--grid-line) 0 1px, transparent 1px var(--rule)),
     repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px var(--rule)),
@@ -211,13 +216,19 @@ button, input, select { font: inherit; color: inherit; }
     repeating-linear-gradient(90deg, var(--grid-line-major) 0 1px, transparent 1px var(--rule-major)),
     var(--paper);
 }
-.write-canvas {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  cursor: crosshair;
-  /* The canvas owns every gesture: no browser scrolling, zooming or text selection under the pen. */
-  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-}
+.write-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
 .write-canvas.is-erasing { cursor: cell; }
+.picked-up { position: absolute; pointer-events: none; }
+.over-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.over-ink .dashed, .over-ink .eraser-ring { fill: none; stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.over-ink .dashed { stroke-dasharray: 6 4; }
+.over-ink .eraser-ring { stroke: var(--danger); stroke-width: 1px; }
+.over-page {
+  position: absolute; z-index: 1; min-width: 44px; min-height: 36px; padding: 0 12px; cursor: pointer;
+  border: 1px solid var(--accent); border-radius: 0; background: var(--paper); color: var(--accent);
+  font-size: 11.5px; font-weight: 600; box-shadow: 0 1px 4px rgb(32 36 43 / 0.2);
+}
+.zoom-reset { top: 8px; right: 18px; }
 .write-hint {
   position: absolute; left: 28px; top: 20px; margin: 0; max-width: 30ch;
   font-size: 11.5px; color: var(--muted); pointer-events: none; user-select: none;
