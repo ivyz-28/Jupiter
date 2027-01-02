@@ -14,9 +14,11 @@ characters. The data types are in `backend/app/models/schemas.py`.
 | method | path | |
 |---|---|---|
 | GET | `/api/health` | engine status and the LaTeX engine found |
-| GET | `/api/notebooks` | the notebooks, newest first: `[{id, name, pages}]` |
+| GET | `/api/notebooks` | the notebooks, newest first, deleted ones included (fields below) |
 | PUT | `/api/notebooks/{id}` | create or rename a notebook: `{name}` |
 | PUT | `/api/notebooks/{id}/pages` | give it at least this many pages: `{pages}` |
+| PUT | `/api/notebooks/{id}/deleted` | delete the notebook or take it back: `{deleted}` |
+| PUT | `/api/notebooks/{id}/pages/{number}/deleted` | delete a page or take it back: `{deleted}`; 409 for the last page left |
 | POST | `/api/strokes/ingest` | add strokes: `{session_id, page_id, strokes}` |
 | GET | `/api/strokes/{session}/{page}` | the page: strokes, regions and results |
 | POST | `/api/strokes/{session}/{page}/remove` | remove strokes: `{stroke_ids}` |
@@ -27,6 +29,12 @@ characters. The data types are in `backend/app/models/schemas.py`.
 | GET | `/api/export/{session}/{page}/handwriting.png` | the handwriting |
 | GET | `/api/export/{session}/pdf` | the compiled PDF |
 | GET | `/api/export/{session}/tex` | the `.tex` source |
+
+A notebook is `{id, name, pages, deleted, deleted_pages, writing, writes}`.
+`pages` counts the deleted pages too, as pages keep their numbers. `writing` is
+the page whose ink changed last and `writes` how often its ink changed, both
+since the backend started. Deleting only marks: nothing is erased, and new ink
+takes it back.
 
 Changes made over HTTP also show on open tabs. The PDF and `.tex` exist only
 after a compile. A notebook's id is the
@@ -42,6 +50,7 @@ Client to server:
 | `{"type":"remove","stroke_ids":[…]}` | erased strokes |
 | `{"type":"clear"}` | remove the ink this connection sent (older tabs) |
 | `{"type":"recognize"}` | read the page now, without waiting for a pause |
+| `{"type":"reading","on":false}` | this client shows the handwriting only; the page isn't read by itself unless another client shows it |
 | `{"type":"load"}` | send the page's ink |
 
 A change may carry an `op` string, which comes back in `saved` once it is on

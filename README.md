@@ -3,9 +3,9 @@
 <p align="center"><b>Your handwritten maths, typeset in LaTeX while you write.</b><br>
 For engineering, physics and maths notes. Works with an Apple Pencil or a mouse.</p>
 
-![A notebook in Jupiter, page 1 of 2, with handwritten equations and a sketch of a block on a slope on the left, and the typeset copy on the right](docs/screenshots/app.jpg)
+![A notebook in Jupiter with the writing tools, handwritten equations and a sketch of a block on a slope on the left, and the typeset copy on the right](docs/screenshots/app.jpg)
 
-<img src="docs/screenshots/notebooks.jpg" alt="Jupiter's first screen, with a name box, a New notebook button and a list of three notebooks" width="438">
+<img src="docs/screenshots/notebooks.jpg" alt="Jupiter's first screen, with a name box, a New notebook button and three notebooks with their page counts" width="438">
 
 **Contents:** [What it does](#what-it-does) · [Install](#install) · [iPad](#use-it-on-an-ipad) ·
 [Downloads](#downloads) · [Problems?](#if-something-goes-wrong) · [Advanced](#advanced)
@@ -19,10 +19,15 @@ For engineering, physics and maths notes. Works with an Apple Pencil or a mouse.
 - **Keeps notebooks.** Name a notebook, fill A4 pages and turn between them. Every device that opens
   Jupiter sees the same notebooks, and ink written on one shows on the others that have that page
   open.
+- **Has the tools you'd expect.** Lasso to move or delete ink, shapes that tidy themselves, five
+  colours and your own, undo and redo, and pinch to zoom.
+- **Shows what you want.** Your notes, the typeset copy, or both side by side. One device can show the
+  LaTeX while you write on another.
 - **Makes a PDF.** **Compile PDF** typesets every page of the notebook, on A4. A line that can't be
   typeset is shown as boxed source text, and the rest still compiles.
-- **Shows the LaTeX.** Turn on **LaTeX** to see the source under each line.
-- **Made for the Pencil.** Once you've used a Pencil, your palm and fingers no longer draw.
+- **Shows the LaTeX.** Turn on **Code** to see the source under each line.
+- **Made for the Pencil.** Once you've used a Pencil, your palm and fingers no longer draw, unless you
+  turn on **Write with a finger**.
 - **Survives a dropped connection.** If the Wi-Fi drops, what you write is kept on your device, even
   through a reload, and sent when the link is back. Typesetting waits until then.
 
@@ -81,15 +86,15 @@ Jupiter runs on your own computer, and you open it in a browser.
    `http://192.168.1.23:8000`.
 3. For a full-screen app, choose **Share → Add to Home Screen**.
 
-<img src="docs/screenshots/ipad.jpg" alt="Jupiter at iPad size: the page controls and writing sheet on top and the typeset copy below" width="438">
+<img src="docs/screenshots/ipad.jpg" alt="Jupiter at iPad size: the tools and writing sheet on top and the typeset copy below" width="438">
 
 ## Downloads
 
 | Button | What you get |
 |---|---|
-| **Original .png** | Your handwriting, as drawn |
-| **Source .tex** | The LaTeX, after **Compile PDF** |
-| **Typeset .pdf** | The finished notes, after **Compile PDF** |
+| **Original .png**, in the **⋯** menu | The handwriting on the open page |
+| **Source .tex**, on the typeset side | The LaTeX, after **Compile PDF** |
+| **Typeset .pdf**, on the typeset side | The finished notes, after **Compile PDF** |
 
 If you change the page, compile again to get a matching copy.
 
