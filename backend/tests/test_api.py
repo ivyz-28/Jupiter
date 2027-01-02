@@ -143,7 +143,7 @@ def test_notebooks_are_created_renamed_and_listed():
     assert client.get("/api/notebooks").json() == []
     assert client.put("/api/notebooks/nb-1", json={"name": "Mechanics"}).status_code == 204
     assert client.get("/api/notebooks").json() == [
-        {"id": "nb-1", "name": "Mechanics", "pages": 1, "deleted": False, "deleted_pages": [], "writing": None}]
+        {"id": "nb-1", "name": "Mechanics", "pages": 1, "deleted": False, "deleted_pages": [], "writing": None, "writes": 0}]
     client.put("/api/notebooks/nb-2", json={"name": "Maths"})
     client.put("/api/notebooks/nb-1", json={"name": "Mechanics II"})
     assert [n["name"] for n in client.get("/api/notebooks").json()] == ["Maths", "Mechanics II"]
@@ -182,7 +182,7 @@ def test_deleted_pages_and_notebooks_can_be_taken_back():
     client.put("/api/notebooks/nb-1", json={"name": "Mechanics"})
     client.put("/api/notebooks/nb-1/pages", json={"pages": 3})
     client.post("/api/strokes/ingest", json={"session_id": "nb-1", "page_id": "page-2", "strokes": as_json(line_of_symbols("a", y=40))})
-    assert notebook()["writing"] == 2
+    assert (notebook()["writing"], notebook()["writes"]) == (2, 1)
     for number in (2, 2, 1):
         assert client.put(f"/api/notebooks/nb-1/pages/{number}/deleted", json={"deleted": True}).status_code == 204
     assert (notebook()["pages"], notebook()["deleted_pages"]) == (3, [1, 2])

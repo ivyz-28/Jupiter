@@ -71,6 +71,7 @@ class Notebook(NotebookName, NotebookPages):
     deleted: bool = False
     deleted_pages: list[int] = []
     writing: Optional[int] = None           # the page whose ink changed last, if any did since the start
+    writes: int = 0                         # how often its ink changed since the start
 
 
 class Deleted(BaseModel):

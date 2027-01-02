@@ -6,6 +6,7 @@ import { pageId, pagesLeft, positionOf } from "../lib/pages";
 /** The deleted pages of a notebook, to look at and take back. */
 export default function DeletedPages({ sessionId, pageCount, deleted, onRestore, onClose }) {
   const dialog = useRef(null);
+  const [opened] = useState(Date.now); // a page can have new ink since it was last shown here
   useEffect(() => { if (!dialog.current.open) dialog.current.showModal(); }, []);
   return (
     <dialog ref={dialog} className="deleted-pages" aria-labelledby="deleted-pages-title" onClose={onClose}
@@ -20,7 +21,7 @@ export default function DeletedPages({ sessionId, pageCount, deleted, onRestore,
             const position = positionOf(pagesLeft(pageCount, deleted.filter((other) => other !== number)), number);
             return (
               <li key={number}>
-                <Thumbnail src={handwritingPngUrl(sessionId, pageId(number))} />
+                <Thumbnail src={`${handwritingPngUrl(sessionId, pageId(number))}?${opened}`} />
                 <span>Goes back as page {position}</span>
                 <button type="button" className="btn" aria-label={`Restore page ${position}`} onClick={() => onRestore(number)}>Restore</button>
               </li>

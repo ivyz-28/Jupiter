@@ -15,7 +15,10 @@ export function keep(storage, sessionId, pageId, message) {
   last = Math.max(last + 1, Date.now()); // in order even if the clock is set back
   const order = `${last}-${Math.random().toString(36).slice(2, 6)}`;
   const op = `${PREFIX}${sessionId}/${pageId}/${order}`;
-  return { ...message, op, kept: put(storage, op, message) };
+  // Moving ink adds copies and erases the originals. If the copies didn't fit, a reload must not leave only the erase.
+  const withAdds = message.type === "remove" && [...onlyHere.values()].some(({ type }) => type === "add");
+  if (withAdds) onlyHere.set(op, message);
+  return { ...message, op, kept: !withAdds && put(storage, op, message) };
 }
 
 function put(storage, key, value) {
@@ -37,6 +40,10 @@ export function markSent(storage, { op, type }) {
   const change = read(storage, op);
   if (!change || change.sent) return;
   const marked = { ...change, sent: true };
+  if (onlyHere.has(op)) {
+    onlyHere.set(op, marked);
+    return;
+  }
   if (put(storage, op, marked)) return; // in one step: another tab may be reading it
   forget(storage, op); // makes room
   put(storage, op, marked);

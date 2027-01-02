@@ -70,6 +70,7 @@ export default function WritePane({
   const strokesRef = useRef(strokes);
   const painted = useRef([]); // the strokes on the canvas
   const pixels = useRef(0); // canvas pixels per page unit
+  const unitWas = useRef(0);
   // The gesture in progress: { pointerId, touch, pen, contact, startedAt, place, spot } and one of
   // { stroke, rough } writing, { hidden, at } erasing, { loop, path } selecting, { drag, hidden } moving ink.
   // `hidden` are ids of ink that the page doesn't show for now.
@@ -163,10 +164,16 @@ export default function WritePane({
     canvas.getContext("2d").setTransform(pixels.current, 0, 0, pixels.current, 0, 0);
     painted.current = visible();
     if (pixels.current) drawInside({ x0: 0, y0: 0, x1: pageWidth, y1: pageHeight });
+    if (unitWas.current) { // turning the iPad keeps the place on the page
+      containerRef.current.scrollTop *= unit / unitWas.current;
+      containerRef.current.scrollLeft *= unit / unitWas.current;
+    }
+    unitWas.current = unit;
   }, [pageWidth, pageHeight, unit]);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
+    const canvas = canvasRef.current;
     const measure = () => {
       setPaneWidth(container.clientWidth);
       setPaneHeight(container.clientHeight);
@@ -180,6 +187,7 @@ export default function WritePane({
       clearTimeout(holdTimer.current);
       clearTimeout(zoomTimer.current);
       latest.current.endGesture(!active.current?.drag); // the page was turned in the middle of it
+      canvas.width = 0; // Safari is slow to free a canvas, and has room for few large ones
     };
   }, []);
 
@@ -236,7 +244,10 @@ export default function WritePane({
     const distance = side > 0 ? top + ghost.offsetHeight + PAGE_GAP : top - PAGE_GAP - container.clientHeight;
     slide(ghost, [top, top - distance], 450);
     const arrival = slide(pageRef.current, [distance, 0], 450);
-    arrival.onfinish = () => ghost.remove();
+    arrival.onfinish = () => {
+      ghost.querySelector("canvas").width = 0;
+      ghost.remove();
+    };
     arrival.oncancel = arrival.onfinish;
   }, [paneWidth]);
 
@@ -298,7 +309,7 @@ export default function WritePane({
     const at = toPagePoint(event, gesture.place, size);
     const [dx, dy] = [at.x - drag.from.x, at.y - drag.from.y];
     if (!drag.canvas) {
-      if (Math.hypot(dx, dy) * unit < DRAG_SLOP) return;
+      if (!chosenBox || Math.hypot(dx, dy) * unit < DRAG_SLOP) return; // or another device has just erased it
       pickUp(gesture);
     }
     Object.assign(drag, keepOnPage(drag.box, dx, dy, size));
@@ -378,7 +389,7 @@ export default function WritePane({
   };
 
   const onWheel = (event) => {
-    if (event.ctrlKey || view.current) event.preventDefault(); // the browser would zoom all of Jupiter
+    if (event.ctrlKey || view.current || active.current) event.preventDefault(); // it would zoom all of Jupiter, or bend the line
     if (!event.ctrlKey || active.current || scroll.current?.fingers.length) return;
     scroll.current = null; // stop gliding
     const at = { x: event.clientX, y: event.clientY };
@@ -562,7 +573,7 @@ export default function WritePane({
       if (scrolling && !event.isPrimary) {
         const [resting] = scrolling.fingers;
         if (scrolling.fingers.length > 1) return; // a third finger
-        const together = scrolling.moving || performance.now() - scrolling.since < SECOND_FINGER_MS;
+        const together = performance.now() - (scrolling.moving ? scrolling.at : scrolling.since) < SECOND_FINGER_MS;
         startScroll(together ? [resting, finger] : [finger]); // the first one may be a palm
         return;
       }
@@ -663,7 +674,7 @@ export default function WritePane({
       return;
     }
     const gesture = active.current;
-    if (gesture?.pen && event.pointerType === "pen" && event.buttons === 0 && event.pressure === 0) {
+    if (gesture && !gesture.touch && event.pointerType !== "touch" && event.buttons === 0 && event.pressure === 0) {
       endGesture(true); // it hovers over the page: it was lifted
       return;
     }

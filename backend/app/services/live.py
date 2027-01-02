@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections import Counter
 
 from fastapi import WebSocket
 
@@ -77,6 +78,7 @@ class PageChannel:
             self.saved_ops.add(op)
         if number := re.fullmatch(r"page-([1-9]\d{0,3})", self.page_id):
             writing[self.session_id] = int(number[1])
+            writes[self.session_id] += 1
         self.broadcast(message, but=by)
         if any(client.reads for client in self.clients):
             self.schedule(settings.recognition_debounce_seconds)
@@ -102,7 +104,7 @@ class PageChannel:
                 self.broadcast({"type": "error", "message": f"Recognition failed: {exc}"})
                 return
             self.broadcast({"type": "recognition", "current": current, **update.model_dump(mode="json")})
-            if current:
+            if current or not any(client.reads for client in self.clients):
                 return
             # More ink arrived while the model was working: go round again
             # (the deadline was pushed back by that ink, so this still debounces).
@@ -110,6 +112,7 @@ class PageChannel:
 
 _channels: dict[tuple[str, str], PageChannel] = {}
 writing: dict[str, int] = {}                    # notebook id -> the page whose ink changed last
+writes: Counter[str] = Counter()                # notebook id -> how often its ink changed
 
 
 def channel(session_id: str, page_id: str) -> PageChannel:

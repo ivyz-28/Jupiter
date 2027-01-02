@@ -39,7 +39,7 @@ export function usePage(sessionId, pageId, reading) {
 
   const strokesRef = useRef(strokes); // always the current ink, for socket callbacks
   const socketRef = useRef(null);
-  const history = useRef({ undo: [], redo: [] }); // changes to make: { added, removed, op }
+  const history = useRef({ undo: [], redo: [] }); // changes to make: { added, removed, op }. If there are both, each added stroke takes the place of one removed
   const waiting = useRef([]); // changes the backend hasn't confirmed, oldest first
   const readingRef = useRef(reading);
   const answers = useRef({ due: 0, timer: 0, onSilence: null }); // what the open link still has to answer
@@ -232,16 +232,20 @@ export function usePage(sessionId, pageId, reading) {
    * Change the ink here and send the change. `op` is the erase it undoes, if it
    * undoes one. Returns the opposite change, which undoes it.
    */
-  const make = useCallback(({ added, removed, op }) => {
+  const make = useCallback((wanted) => {
+    const { op } = wanted;
+    const here = new Set(strokesRef.current.map((stroke) => stroke.id)); // another device may have erased some already
+    const removed = wanted.removed.filter((stroke) => here.has(stroke.id));
+    // Moved ink comes in the place of what is removed: what was erased elsewhere stays away.
+    const added = wanted.removed.length ? wanted.added.filter((_, i) => here.has(wanted.removed[i].id)) : wanted.added;
     const doomed = new Set(removed.map((stroke) => stroke.id));
-    const gone = strokesRef.current.filter((stroke) => doomed.has(stroke.id)); // another device may have erased some already
     const left = strokesRef.current.filter((stroke) => !doomed.has(stroke.id));
     commit(applyUnsent(left, [{ type: "add", strokes: added }])); // or have put some back
     if (op && takeBack(localStorage, op)) setWaiting(waiting.current.filter((change) => change.op !== op));
     else {
       for (let i = 0; i < added.length; i += STROKES_PER_MESSAGE) submit({ type: "add", strokes: added.slice(i, i + STROKES_PER_MESSAGE) });
     }
-    return { added: gone, removed: added, op: gone.length > 0 ? submit({ type: "remove", stroke_ids: gone.map((stroke) => stroke.id) }) : undefined };
+    return { added: removed, removed: added, op: removed.length > 0 ? submit({ type: "remove", stroke_ids: [...doomed] }) : undefined };
   }, [commit, setWaiting, submit]);
 
   const showDepth = () => setDepth({ undo: history.current.undo.length, redo: history.current.redo.length });

@@ -38,7 +38,9 @@ export default function Notebook({ sessionId, pageNumber }) {
   const [menuSlot, setMenuSlot] = useState(null);
   const [refresh, setRefresh] = useState(0);
   const polls = useRef({ asked: 0, newest: 0 }); // a late answer must not undo a newer one, or a change made here
-  const writtenLast = useRef(); // the page whose ink changed last, on any device; undefined until the backend has said
+  // { page: whose ink changed last, on any device; writes: how often any did; left: that page, if the LaTeX view was turned away from it by hand }
+  const written = useRef({});
+  const [compiling, setCompiling] = useState(false);
 
   /** Send the name if it is waiting. It stays on this device until the backend has it. */
   const sendName = useCallback(async () => {
@@ -81,14 +83,14 @@ export default function Notebook({ sessionId, pageNumber }) {
         setTitle((shown) => (shown === before ? found.name : shown)); // not while it is being changed here
         setCount((known) => Math.max(known ?? 1, found.pages));
         setDeleted(found.deleted_pages);
-        const writtenBefore = writtenLast.current;
-        writtenLast.current = found.writing;
-        if (view === "latex" && writtenBefore !== undefined && found.writing !== writtenBefore
+        const { writes, left } = written.current;
+        written.current = { page: found.writing, writes: found.writes, left: left === found.writing ? left : undefined };
+        if (view === "latex" && !compiling && writes !== undefined && found.writes !== writes && found.writing !== left
           && pagesLeft(found.pages, found.deleted_pages).includes(found.writing)) goTo(found.writing);
         return count > found.pages ? extendNotebook(sessionId, count) : undefined; // pages added while offline
       })
       .catch(() => {});
-  }, [connected, sessionId, pageNumber, count, view, sendName, goTo, refresh]);
+  }, [connected, sessionId, pageNumber, count, view, compiling, sendName, goTo, refresh]);
 
   // A deleted page is left, whoever deleted it. Not before its unsent ink is sent, which takes it back.
   useEffect(() => {
@@ -153,6 +155,14 @@ export default function Notebook({ sessionId, pageNumber }) {
     return DRAWS.includes(next.tool) ? { ...next, drawing: next.tool } : next;
   });
 
+  const turnByHand = (number) => {
+    if (view === "latex") written.current.left = written.current.page; // stay there until another page is written on
+    goTo(number);
+  };
+  const changeView = (next) => {
+    written.current.left = undefined;
+    setView(next);
+  };
   const next = nextPage(pages, pageNumber);
   const previous = previousPage(pages, pageNumber);
   const turnTo = (number, icon) => ({ label: `for page ${positionOf(pages, number)}`, icon, onTurn: () => goTo(number) });
@@ -160,11 +170,11 @@ export default function Notebook({ sessionId, pageNumber }) {
   return (
     <div className="app">
       <TitleBlock title={title} onTitleChange={setTitle} onTitleDone={saveTitle}
-        pages={pages} pageNumber={pageNumber} countKnown={count !== null} onGoTo={goTo} onAddPage={addPage}
-        view={view} onViewChange={setView} connected={connected} menuRef={setMenuSlot} />
+        pages={pages} pageNumber={pageNumber} countKnown={count !== null} onGoTo={turnByHand} onAddPage={addPage}
+        view={view} onViewChange={changeView} connected={connected} menuRef={setMenuSlot} />
       <Sheet key={`${sessionId}/${pageNumber}`} sessionId={sessionId} pageNumber={pageNumber} pages={pages} countKnown={count !== null}
         title={title.trim() || DEFAULT_NAME} titleError={titleError} note={note && (note.at ?? pageNumber) === pageNumber ? note : null}
-        onConnected={setConnected} view={view} menuSlot={menuSlot}
+        onConnected={setConnected} view={view} menuSlot={menuSlot} compiling={compiling} onCompiling={setCompiling}
         pen={pen} onPenChange={changePen} fingerDraws={fingerDraws === "1"} onFingerDrawsChange={(on) => setFingerDraws(on ? "1" : "0")}
         showSource={showSource} onToggleSource={() => setShowSource((value) => !value)}
         onDelete={deletePage} deletedCount={deleted.length} onShowDeleted={() => setShowDeleted(true)}

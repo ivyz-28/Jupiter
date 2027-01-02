@@ -11,7 +11,8 @@ router = APIRouter(prefix="/api/notebooks", tags=["notebooks"])
 @router.get("", response_model=list[Notebook])
 def list_notebooks() -> list[Notebook]:
     """All of them, also the deleted ones, which are marked."""
-    return [notebook.model_copy(update={"writing": live.writing.get(notebook.id)}) for notebook in store.notebooks()]
+    return [notebook.model_copy(update={"writing": live.writing.get(notebook.id), "writes": live.writes[notebook.id]})
+            for notebook in store.notebooks()]
 
 
 @router.put("/{notebook_id}", status_code=204, response_class=Response)

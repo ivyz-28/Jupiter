@@ -81,6 +81,21 @@ test("a change that doesn't fit in the storage is still there when its page is o
   assert.ok(!anyOnlyHere());
 });
 
+test("moved ink isn't lost by a reload when only the erase of the originals would fit", () => {
+  const storage = fakeStorage(1);
+  const reload = () => unsent({ ...storage, length: storage.length }, "s", "page-1").filter(({ kept }) => kept);
+  const old = keep(storage, "s", "page-1", { type: "add", strokes: [c] });
+  const copies = keep(storage, "s", "page-1", { type: "add", strokes: [a] });
+  forget(storage, old.op); // now there is room
+  const erase = keep(storage, "s", "page-1", { type: "remove", stroke_ids: ["b"] });
+  markSent(storage, erase);
+  assert.deepEqual(reload(), []);
+  assert.deepEqual(unsent(storage, "s", "page-1").map(({ type }) => type), ["add", "remove"]);
+  assert.equal(takeBack(storage, erase.op), false); // it was sent
+  forget(storage, copies.op);
+  forget(storage, erase.op);
+});
+
 test("leftovers that only this tab holds are sent too, in one request for each page, with the key that stops a repeat", async () => {
   const storage = fakeStorage(1);
   keep(storage, "s", "page-2", { type: "add", strokes: [a] });

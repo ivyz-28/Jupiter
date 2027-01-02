@@ -20,7 +20,7 @@ const SEND_WAIT_MS = 7000; // the link tries again every 5 seconds at most
  * is shown in the title block, in `menuSlot`, but acts on this page's ink.
  */
 export default function Sheet({
-  sessionId, pageNumber, pages, countKnown, title, titleError, note, onConnected, view, menuSlot,
+  sessionId, pageNumber, pages, countKnown, title, titleError, note, onConnected, view, menuSlot, compiling, onCompiling,
   pen, onPenChange, fingerDraws, onFingerDrawsChange, showSource, onToggleSource,
   onDelete, deletedCount, onShowDeleted, pullUp, pullDown,
 }) {
@@ -48,7 +48,6 @@ export default function Sheet({
 
   // The last compile: { result, strokes, pageIds } -- `strokes` is this page's ink it was made from.
   const [compiled, setCompiled] = useState(null);
-  const [compiling, setCompiling] = useState(false);
   const [compileError, setCompileError] = useState("");
 
   /** Send all ink written here for this notebook. False if it takes too long. */
@@ -64,7 +63,7 @@ export default function Sheet({
   }, [sendWaiting, sessionId, pageNumber]);
 
   const handleCompile = useCallback(async () => {
-    setCompiling(true);
+    onCompiling(true);
     setCompileError("");
     try {
       if (!(await sendInk())) throw new Error("Some ink hasn't reached the backend yet, so the PDF would miss it. Try again in a moment.");
@@ -75,9 +74,9 @@ export default function Sheet({
       setCompiled(null);
       setCompileError(failure.message);
     } finally {
-      setCompiling(false);
+      onCompiling(false);
     }
-  }, [sendInk, sessionId, pageIds, title]);
+  }, [sendInk, sessionId, pageIds, title, onCompiling]);
 
   // Downloads are only offered while they match what is on the page.
   const fresh = compiled !== null && compiled.strokes === page.strokes && compiled.pageIds === pageIds;
@@ -104,7 +103,7 @@ export default function Sheet({
           canClear={writes && hasInk} onClear={page.clear}
           handwritingUrl={hasInk && connected ? handwritingPngUrl(sessionId, pageId(pageNumber)) : null}
           canDelete={connected && countKnown && pages.length > 1} onDelete={() => onDelete(sendInk)}
-          deletedCount={deletedCount} onShowDeleted={onShowDeleted} />,
+          deletedCount={connected ? deletedCount : 0} onShowDeleted={onShowDeleted} />,
         menuSlot,
       )}
       {writes && (

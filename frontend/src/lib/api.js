@@ -54,7 +54,8 @@ const postJson = (path, body, patience) => request(path, { method: "POST", patie
 export const getHealth = () => request("/api/health");
 export const getPage = (sessionId, pageId) => request(`/api/strokes/${sessionId}/${pageId}`);
 export const recognizePage = (sessionId, pageId) => request(`/api/recognize/${sessionId}/${pageId}`, { method: "POST", patience: WORKING });
-export const getNotebooks = () => request("/api/notebooks");
+/** An older backend, until it is restarted, says nothing about deleted pages. */
+export const getNotebooks = async () => (await request("/api/notebooks")).map((found) => ({ deleted_pages: [], ...found }));
 export const saveNotebook = (id, name) => request(`/api/notebooks/${id}`, { method: "PUT", ...json({ name }) });
 export const extendNotebook = (id, pages) => request(`/api/notebooks/${id}/pages`, { method: "PUT", ...json({ pages }) });
 /** Deleting only hides it on every device: false takes it back. */
