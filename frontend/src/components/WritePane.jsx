@@ -310,7 +310,7 @@ export default function WritePane({
     const at = toPagePoint(event, gesture.place, size);
     const [dx, dy] = [at.x - drag.from.x, at.y - drag.from.y];
     if (!drag.canvas) {
-      if (!chosenBox || Math.hypot(dx, dy) * unit < DRAG_SLOP) return; // or another device has just erased it
+      if (!chosenBox || Math.hypot(dx, dy) * unit < (gesture.touch ? FINGER_SLOP : DRAG_SLOP)) return; // or another device has just erased it
       pickUp(gesture);
     }
     Object.assign(drag, keepOnPage(drag.box, dx, dy, size));
@@ -584,18 +584,24 @@ export default function WritePane({
       const first = active.current;
       const scrolling = scroll.current?.fingers.length ? scroll.current : null;
       if (first) {
-        if (!first.touch || first.startedAt < performance.now() - SECOND_FINGER_MS) return;
+        if (!first.touch) return;
+        const together = first.startedAt >= performance.now() - SECOND_FINGER_MS;
+        if (!together && (!first.drag || first.drag.canvas)) return;
         endGesture(false); // a second finger: the first one wasn't drawing
-        startScroll([{ id: first.pointerId, ...first.spot }, finger]);
-        return;
+        if (together) {
+          startScroll([{ id: first.pointerId, ...first.spot }, finger]);
+          return;
+        } // what rested on the selection may be a palm
       }
       if (scrolling && !event.isPrimary) {
         if (pull.current) return; // the page waits for the finger that pulls it
         const [resting, second] = scrolling.fingers;
         const together = performance.now() - (scrolling.moving ? scrolling.at : scrolling.since) < SECOND_FINGER_MS;
         if (together && second) return; // a third finger
-        startScroll(together ? [resting, finger] : [finger]); // what rested may be a palm
-        return;
+        if (together || !onChosen(event)) {
+          startScroll(together ? [resting, finger] : [finger]); // what rested may be a palm
+          return;
+        }
       }
       if ((penSeen.current && !fingerDraws && !onChosen(event)) || event.target !== canvas) {
         startScroll([finger]);
