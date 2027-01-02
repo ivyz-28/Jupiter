@@ -5,6 +5,7 @@ Client -> server (JSON):
   {"type": "remove", "stroke_ids": [...]}  erased strokes
   {"type": "clear"}                        erase the ink sent on this connection (older tabs)
   {"type": "recognize"}                    run recognition now
+  {"type": "reading", "on": false}         this client shows the handwriting only, so needs no recognition by itself
   {"type": "load"}                         send the page's ink
 
 Server -> client:
@@ -18,8 +19,9 @@ Server -> client:
   {"type": "error", "message": "..."}
 
 A client never sends its whole page to replace the saved one: it may be out of
-date. Other clients are told of each change. After ink changes the server waits for a short pause in the writing and then
-runs recognition by itself; "recognize" skips the wait.
+date. Other clients are told of each change. After ink changes the server
+waits for a short pause in the writing and then runs recognition by itself, if
+any client shows it; "recognize" skips the wait.
 """
 from __future__ import annotations
 
@@ -74,6 +76,8 @@ async def page_socket(websocket: WebSocket, session_id: str, page_id: str):
                     channel.remove(list(sent), op, by=client)               # not newer ink from another tab
                 elif kind == "recognize":
                     channel.schedule(0)
+                elif kind == "reading":
+                    client.reads = message.get("on") is not False
                 elif kind == "load":
                     strokes = store.get_page(session_id, page_id).strokes
                     client.send({"type": "page", "strokes": [s.model_dump(mode="json") for s in strokes]})

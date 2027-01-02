@@ -142,7 +142,8 @@ def test_compile_without_latex_reports_how_to_fix_it(monkeypatch):
 def test_notebooks_are_created_renamed_and_listed():
     assert client.get("/api/notebooks").json() == []
     assert client.put("/api/notebooks/nb-1", json={"name": "Mechanics"}).status_code == 204
-    assert client.get("/api/notebooks").json() == [{"id": "nb-1", "name": "Mechanics", "pages": 1}]
+    assert client.get("/api/notebooks").json() == [
+        {"id": "nb-1", "name": "Mechanics", "pages": 1, "deleted": False, "deleted_pages": [], "writing": None}]
     client.put("/api/notebooks/nb-2", json={"name": "Maths"})
     client.put("/api/notebooks/nb-1", json={"name": "Mechanics II"})
     assert [n["name"] for n in client.get("/api/notebooks").json()] == ["Maths", "Mechanics II"]
@@ -155,7 +156,7 @@ def test_adding_a_page_twice_adds_one():
     for pages in (2, 2, 3, 1):                                                 # two devices, one of them behind
         assert client.put("/api/notebooks/nb-1/pages", json={"pages": pages}).status_code == 204
     client.put("/api/notebooks/nb-1", json={"name": "Renamed"})
-    assert client.get("/api/notebooks").json() == [{"id": "nb-1", "name": "Renamed", "pages": 3}]
+    assert [(n["name"], n["pages"]) for n in client.get("/api/notebooks").json()] == [("Renamed", 3)]
     assert client.put("/api/notebooks/nb-1/pages", json={"pages": 0}).status_code == 422
 
 
@@ -173,3 +174,27 @@ def test_a_recognition_that_was_overtaken_does_not_overwrite_newer_ink():
     ingest(line_of_symbols("b", y=200))                       # ink changes while "the model is running"
     assert store.save_recognition(S, P, revision, [], []) is False
     assert store.save_recognition(S, P, store.revision(S, P), [], []) is True
+
+
+def test_deleted_pages_and_notebooks_can_be_taken_back():
+    def notebook():
+        return client.get("/api/notebooks").json()[0]
+    client.put("/api/notebooks/nb-1", json={"name": "Mechanics"})
+    client.put("/api/notebooks/nb-1/pages", json={"pages": 3})
+    client.post("/api/strokes/ingest", json={"session_id": "nb-1", "page_id": "page-2", "strokes": as_json(line_of_symbols("a", y=40))})
+    assert notebook()["writing"] == 2
+    for number in (2, 2, 1):
+        assert client.put(f"/api/notebooks/nb-1/pages/{number}/deleted", json={"deleted": True}).status_code == 204
+    assert (notebook()["pages"], notebook()["deleted_pages"]) == (3, [1, 2])
+    for number in (3, 4):                                                       # the last one left, and one there isn't
+        assert client.put(f"/api/notebooks/nb-1/pages/{number}/deleted", json={"deleted": True}).status_code == 409
+    assert client.put("/api/notebooks/nb-1/pages/0/deleted", json={"deleted": True}).status_code == 422
+    client.put("/api/notebooks/nb-1/pages/2/deleted", json={"deleted": False})
+    assert notebook()["deleted_pages"] == [1]
+    assert len(client.get("/api/strokes/nb-1/page-2").json()["strokes"]) == 4
+
+    client.put("/api/notebooks/nb-1/deleted", json={"deleted": True})
+    assert notebook()["deleted"] is True
+    client.put("/api/notebooks/nb-1/deleted", json={"deleted": False})
+    assert (notebook()["deleted"], notebook()["deleted_pages"]) == (False, [1])
+    assert client.put("/api/notebooks/other/deleted", json={"deleted": True}).status_code == 409

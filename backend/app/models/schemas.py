@@ -68,6 +68,13 @@ class NotebookPages(BaseModel):
 
 class Notebook(NotebookName, NotebookPages):
     id: str                 # also the session_id of its pages
+    deleted: bool = False
+    deleted_pages: list[int] = []
+    writing: Optional[int] = None           # the page whose ink changed last, if any did since the start
+
+
+class Deleted(BaseModel):
+    deleted: bool           # false takes it back
 
 
 class StrokeBatch(BaseModel):

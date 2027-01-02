@@ -1,6 +1,7 @@
 """The live WebSocket path, end to end with the scripted recognizer."""
 import sqlite3
 import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -231,3 +232,23 @@ def test_invalid_ids_are_refused():
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("/ws/bad id/page-1"):
             pass
+
+
+def test_nothing_is_read_while_every_device_shows_the_handwriting_only(clean_state, monkeypatch):
+    monkeypatch.setattr(settings, "preload_model", False)
+    with TestClient(app) as app_, app_.websocket_connect(URL) as ipad:
+        ipad.send_json({"type": "reading", "on": False})
+        ipad.send_json({"type": "add", "strokes": as_json(line_of_symbols("a", y=40)), "op": "1"})
+        next_of(ipad, "saved")
+        time.sleep(0.3)                                                         # the pause after writing is 0.05 s
+        assert clean_state.images == []
+        with app_.websocket_connect(URL) as laptop:                             # shows the LaTeX
+            next_of(laptop, "status")
+            ipad.send_json({"type": "add", "strokes": as_json(line_of_symbols("b", y=200)), "op": "2"})
+            assert len(next_of(laptop, "recognition")["results"]) == 2
+        read = len(clean_state.images)
+        ipad.send_json({"type": "reading", "on": True})
+        ipad.send_json({"type": "add", "strokes": as_json(line_of_symbols("c", y=400)), "op": "3"})
+        next_of(ipad, "saved")
+        time.sleep(0.3)
+        assert len(clean_state.images) == read + 1

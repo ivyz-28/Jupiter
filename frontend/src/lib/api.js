@@ -57,6 +57,10 @@ export const recognizePage = (sessionId, pageId) => request(`/api/recognize/${se
 export const getNotebooks = () => request("/api/notebooks");
 export const saveNotebook = (id, name) => request(`/api/notebooks/${id}`, { method: "PUT", ...json({ name }) });
 export const extendNotebook = (id, pages) => request(`/api/notebooks/${id}/pages`, { method: "PUT", ...json({ pages }) });
+/** Deleting only hides it on every device: false takes it back. */
+export const setNotebookDeleted = (id, deleted) => request(`/api/notebooks/${id}/deleted`, { method: "PUT", ...json({ deleted }) });
+export const setPageDeleted = (id, number, deleted) =>
+  request(`/api/notebooks/${id}/pages/${number}/deleted`, { method: "PUT", ...json({ deleted }) });
 /** The same changes the WebSocket takes, for a page that isn't open. */
 export const sendChanges = (sessionId, pageId, changes) => postJson(`/api/strokes/${sessionId}/${pageId}/changes`, changes, 30000);
 export const compileNotes = (sessionId, pageIds, title, author = "") =>

@@ -147,3 +147,20 @@ def test_ink_an_older_version_adds_after_the_move_is_listed():
     db.commit()
     db.close()
     assert [(n.id, n.name) for n in store.notebooks()] == [("session-new", "Untitled Notes"), ("nb", "Physics")]
+
+
+def test_new_ink_takes_back_what_was_deleted_also_after_a_restart():
+    a, b = line_of_symbols("a", y=40), line_of_symbols("b", y=200)
+    store.save_notebook("nb", "Physics")
+    store.add_strokes("nb", "page-2", a)
+    store.add_strokes("nb", "page-3", a)
+    for page in (1, 2, 0):
+        assert store.set_deleted("nb", page, True)
+    store.reset()
+    store.add_strokes("nb", "page-2", a)                                        # a repeat is not new ink
+    store.remove_strokes("nb", "page-2", ["a-0"])
+    [notebook] = store.notebooks()
+    assert (notebook.deleted, notebook.deleted_pages) == (True, [1, 2])
+    store.add_strokes("nb", "page-2", b)
+    [notebook] = store.notebooks()
+    assert (notebook.deleted, notebook.deleted_pages) == (False, [1])

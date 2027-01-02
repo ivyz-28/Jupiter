@@ -4,6 +4,10 @@ A page is keyed by (session_id, page_id). The session id is the notebook's id:
 each browser had one session before there were notebooks, and those became the
 first notebooks. A notebook's pages are page-1, page-2 and so on.
 
+Deleting a page or a notebook only marks it: its ink stays in the file, other
+pages keep their numbers, and new ink on it takes it back, so that what an
+offline device still has to send never ends up out of sight.
+
 The ink is saved in a SQLite file (settings.pages_file) as it changes, and
 read back the first time a page is opened. Recognition is kept in memory only:
 it is worked out again from the ink. Each change is written to disk before
@@ -73,6 +77,8 @@ def _db() -> sqlite3.Connection:
         connection = sqlite3.connect(settings.pages_file, check_same_thread=False)
         connection.execute("CREATE TABLE IF NOT EXISTS strokes (position INTEGER PRIMARY KEY, session_id TEXT, "
                            "page_id TEXT, stroke_id TEXT, stroke TEXT, UNIQUE (session_id, page_id, stroke_id))")
+        # page 0 is the whole notebook. An older version doesn't know this table, and shows everything.
+        connection.execute("CREATE TABLE IF NOT EXISTS deleted (notebook_id TEXT, page INTEGER, UNIQUE (notebook_id, page))")
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         if version == 0:
             _add_notebooks(connection)
@@ -88,10 +94,12 @@ def _db() -> sqlite3.Connection:
 
 def _insert(db: sqlite3.Connection, session_id: str, page_id: str, strokes: list[Stroke]) -> None:
     # Ink must be findable, also from a tab from before notebooks or for a page added while offline.
-    number = re.fullmatch(r"page-(\d{1,4})", page_id)
+    found = re.fullmatch(r"page-(\d{1,4})", page_id)
+    number = max(int(found[1]), 1) if found else 1
     db.execute("INSERT INTO notebooks (id, name, pages) VALUES (?, 'Untitled Notes', ?) "
                "ON CONFLICT (id) DO UPDATE SET pages = MAX(pages, excluded.pages)",
-               (session_id, max(int(number[1]), 1) if number else 1))
+               (session_id, number))
+    db.execute("DELETE FROM deleted WHERE notebook_id = ? AND page IN (0, ?)", (session_id, number))
     db.executemany("INSERT OR REPLACE INTO strokes (session_id, page_id, stroke_id, stroke) VALUES (?, ?, ?, ?)",
                    [(session_id, page_id, s.id, s.model_dump_json()) for s in strokes])
 
@@ -110,9 +118,13 @@ def _page(session_id: str, page_id: str) -> _Page:
 
 
 def notebooks() -> list[Notebook]:
-    """Newest first."""
+    """Newest first, with the deleted ones."""
     with _lock:
-        return [Notebook(id=row[0], name=row[1], pages=row[2])
+        gone: dict[str, list[int]] = {}
+        for notebook_id, page in _db().execute("SELECT notebook_id, page FROM deleted ORDER BY page"):
+            gone.setdefault(notebook_id, []).append(page)
+        return [Notebook(id=row[0], name=row[1], pages=row[2], deleted=0 in gone.get(row[0], []),
+                         deleted_pages=[page for page in gone.get(row[0], []) if page > 0])
                 for row in _db().execute("SELECT id, name, pages FROM notebooks ORDER BY position DESC")]
 
 
@@ -127,6 +139,21 @@ def extend_notebook(notebook_id: str, pages: int) -> None:
     """Make sure the notebook has at least this many pages."""
     with _lock, _db() as db:
         db.execute("UPDATE notebooks SET pages = MAX(pages, ?) WHERE id = ?", (pages, notebook_id))
+
+
+def set_deleted(notebook_id: str, page: int, deleted: bool) -> bool:
+    """Delete a page (or the notebook, page 0) or take it back. False if it doesn't exist or is the only page left."""
+    with _lock, _db() as db:
+        if not deleted:
+            db.execute("DELETE FROM deleted WHERE notebook_id = ? AND page = ?", (notebook_id, page))
+            return True
+        found = next((notebook for notebook in notebooks() if notebook.id == notebook_id), None)
+        if found is None or page > found.pages:
+            return False
+        if page > 0 and len({*found.deleted_pages, page}) >= found.pages:
+            return False
+        db.execute("INSERT OR IGNORE INTO deleted VALUES (?, ?)", (notebook_id, page))
+        return True
 
 
 def get_page(session_id: str, page_id: str) -> PageDocument:

@@ -29,6 +29,7 @@ class FakeRecognizer(recognition.Recognizer):
 def clean_state(tmp_path, monkeypatch):
     store.reset()
     live._channels.clear()
+    live.writing.clear()
     monkeypatch.setattr(settings, "outputs_dir", tmp_path / "outputs")
     monkeypatch.setattr(settings, "pages_file", tmp_path / "pages.db")
     monkeypatch.setattr(settings, "recognition_debounce_seconds", 0.05)

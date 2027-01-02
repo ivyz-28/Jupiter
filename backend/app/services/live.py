@@ -1,14 +1,17 @@
 """Live pages: one channel per open page.
 
 A channel collects the WebSocket clients viewing a page, passes each change to
-the ink on to the others, and owns that page's recognition runs: it waits for a pause in the writing, runs the pipeline in a
-worker thread (so the server keeps receiving ink meanwhile), and sends the
-result to every client. If more ink arrived during a run it goes again.
+the ink on to the others, and owns that page's recognition runs: it waits for
+a pause in the writing, runs the pipeline in a worker thread (so the server
+keeps receiving ink meanwhile), and sends the result to every client. If more
+ink arrived during a run it goes again. Nothing is read by itself while every
+client shows the handwriting only.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+import re
 
 from fastapi import WebSocket
 
@@ -26,6 +29,7 @@ class Client:
     def __init__(self, socket: WebSocket):
         self._socket = socket
         self._queue: asyncio.Queue[dict] = asyncio.Queue()
+        self.reads = True                       # does it show what the ink is read as?
 
     def send(self, message: dict) -> None:
         self._queue.put_nowait(message)
@@ -71,8 +75,10 @@ class PageChannel:
         """Tell everyone but the client who did it, and read the ink again after a pause."""
         if op is not None:
             self.saved_ops.add(op)
+        if number := re.fullmatch(r"page-([1-9]\d{0,3})", self.page_id):
+            writing[self.session_id] = int(number[1])
         self.broadcast(message, but=by)
-        if self.clients:
+        if any(client.reads for client in self.clients):
             self.schedule(settings.recognition_debounce_seconds)
 
     def schedule(self, delay: float) -> None:
@@ -103,6 +109,7 @@ class PageChannel:
 
 
 _channels: dict[tuple[str, str], PageChannel] = {}
+writing: dict[str, int] = {}                    # notebook id -> the page whose ink changed last
 
 
 def channel(session_id: str, page_id: str) -> PageChannel:

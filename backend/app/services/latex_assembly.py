@@ -52,10 +52,9 @@ def assemble_document(pages: list[PageDocument], title: str, author: str,
     diagram_files = diagram_files or {}
     verbatim_regions = verbatim_regions or set()
 
-    body = []
-    for index, page in enumerate(pages):
-        if index > 0:
-            body.append("\\newpage\n")
+    filled = []
+    for page in pages:
+        body = []
         order = {region.id: region.order for region in page.regions}
         for result in sorted(page.results, key=lambda r: order.get(r.region_id, 0)):
             if result.kind == RegionKind.DIAGRAM:
@@ -65,10 +64,12 @@ def assemble_document(pages: list[PageDocument], title: str, author: str,
                 body.append(verbatim_block(result))
             elif result.latex:
                 body.append(math_block(result.latex))
+        if body:                # a blank first page would leave a sheet with nothing but the title
+            filled.append("\n".join(body))
 
     return (PREAMBLE
             + f"\\title{{{escape_text(title.strip() or 'Untitled Notes')}}}\n"
             + f"\\author{{{escape_text(author.strip())}}}\n"
             + "\\date{\\today}\n\\begin{document}\n\\maketitle\n\n"
-            + "\n".join(body)
+            + "\n\\newpage\n\n".join(filled)
             + "\n\\end{document}\n")

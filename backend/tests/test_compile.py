@@ -49,6 +49,13 @@ def test_pages_are_separated():
     assert tex.index("a\n") < tex.index(r"\newpage") < tex.index("b\n")
 
 
+def test_blank_pages_leave_no_sheet_with_only_the_title():
+    blank, unread = page_with(), page_with(("math", ""), page_id="page-2")
+    a, b = page_with(("math", "a"), page_id="page-3"), page_with(("math", "b"), page_id="page-5")
+    tex = assemble_document([blank, unread, a, blank, b, blank], "t", "")
+    assert tex.count(r"\newpage") == 1 and tex.index(r"\maketitle") < tex.index("a\n") < tex.index(r"\newpage") < tex.index("b\n")
+
+
 def test_verbatim_regions_are_escaped_source_not_math():
     page = page_with(("math", r"\frac{a}{"))
     tex = assemble_document([page], "t", "", verbatim_regions={"page-1-r0"})

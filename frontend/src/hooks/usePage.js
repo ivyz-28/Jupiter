@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getHealth, getPage, pageSocketUrl, recognizePage, sendChanges } from "../lib/api";
+import { newStrokeId } from "../lib/ink";
 import { anyOnlyHere, applyUnsent, forget, keep, markSent, sendLeftovers, takeBack, unsent } from "../lib/outbox";
 
 const EMPTY = { regions: [], results: [] };
@@ -19,9 +20,12 @@ const ANSWER_MS = 5000; // the backend answers in milliseconds: silence this lon
  * unconfirmed changes are made to it, and those are sent again. While it is
  * up, the backend passes on what the others change.
  *
+ * `reading`: is the typeset side shown? The backend reads the ink by itself only
+ * for those who show it.
+ *
  * Give the component a `key` made from the ids: ink and undo belong to one page.
  */
-export function usePage(sessionId, pageId) {
+export function usePage(sessionId, pageId, reading) {
   const key = `${sessionId}/${pageId}`;
   const [strokes, setStrokes] = useState(() => seen.get(key) ?? []);
   const [loaded, setLoaded] = useState(() => seen.has(key)); // false: there may be saved ink that isn't shown
@@ -30,13 +34,14 @@ export function usePage(sessionId, pageId) {
   const [engine, setEngine] = useState(null);
   const [recognizing, setRecognizing] = useState(false);
   const [error, setError] = useState("");
-  const [undoDepth, setUndoDepth] = useState(0);
+  const [depth, setDepth] = useState({ undo: 0, redo: 0 });
   const [onlyInTab, setOnlyInTab] = useState(false); // unsent ink that a reload would lose
 
   const strokesRef = useRef(strokes); // always the current ink, for socket callbacks
   const socketRef = useRef(null);
-  const undoStack = useRef([]);
+  const history = useRef({ undo: [], redo: [] }); // changes to make: { added, removed, op }
   const waiting = useRef([]); // changes the backend hasn't confirmed, oldest first
+  const readingRef = useRef(reading);
   const answers = useRef({ due: 0, timer: 0, onSilence: null }); // what the open link still has to answer
 
   const commit = useCallback((next) => {
@@ -77,6 +82,17 @@ export function usePage(sessionId, pageId) {
     send(change);
     return change.op;
   }, [send, setWaiting, sessionId, pageId]);
+
+  /** Say whether this device shows what the ink is read as, and ask for it if so. */
+  const sendReading = useCallback(() => {
+    send({ type: "reading", on: readingRef.current });
+    if (readingRef.current) send({ type: "recognize" });
+  }, [send]);
+  useEffect(() => {
+    if (readingRef.current === reading) return;
+    readingRef.current = reading;
+    sendReading();
+  }, [reading, sendReading]);
 
   useEffect(() => {
     let disposed = false;
@@ -139,7 +155,7 @@ export function usePage(sessionId, pageId) {
         setConnected(true);
         setError("");
         sendWaiting();
-        send({ type: "recognize" });
+        sendReading();
         sendLeftovers(localStorage, sessionId, pageId, sendChanges);
       };
       socket.onmessage = onMessage;
@@ -201,7 +217,7 @@ export function usePage(sessionId, pageId) {
       clearTimeout(link.timer);
       if (socket) socket.close();
     };
-  }, [sessionId, pageId, key, commit, send, sendWaiting, setWaiting]);
+  }, [sessionId, pageId, key, commit, send, sendReading, sendWaiting, setWaiting]);
 
   // While the model is still loading, keep asking until it is ready.
   useEffect(() => {
@@ -212,52 +228,70 @@ export function usePage(sessionId, pageId) {
     return () => clearInterval(timer);
   }, [engine?.state]);
 
-  const remember = (entry) => {
-    undoStack.current.push(entry);
-    if (undoStack.current.length > 200) undoStack.current.shift();
-    setUndoDepth(undoStack.current.length);
+  /**
+   * Change the ink here and send the change. `op` is the erase it undoes, if it
+   * undoes one. Returns the opposite change, which undoes it.
+   */
+  const make = useCallback(({ added, removed, op }) => {
+    const doomed = new Set(removed.map((stroke) => stroke.id));
+    const gone = strokesRef.current.filter((stroke) => doomed.has(stroke.id)); // another device may have erased some already
+    const left = strokesRef.current.filter((stroke) => !doomed.has(stroke.id));
+    commit(applyUnsent(left, [{ type: "add", strokes: added }])); // or have put some back
+    if (op && takeBack(localStorage, op)) setWaiting(waiting.current.filter((change) => change.op !== op));
+    else {
+      for (let i = 0; i < added.length; i += STROKES_PER_MESSAGE) submit({ type: "add", strokes: added.slice(i, i + STROKES_PER_MESSAGE) });
+    }
+    return { added: gone, removed: added, op: gone.length > 0 ? submit({ type: "remove", stroke_ids: gone.map((stroke) => stroke.id) }) : undefined };
+  }, [commit, setWaiting, submit]);
+
+  const showDepth = () => setDepth({ undo: history.current.undo.length, redo: history.current.redo.length });
+
+  /** Make a change of one undo step. */
+  const change = useCallback((added, removed) => {
+    const { undo: undone } = history.current;
+    undone.push(make({ added, removed }));
+    if (undone.length > 200) undone.shift();
+    history.current.redo = [];
+    showDepth();
+  }, [make]);
+
+  const step = useCallback((from, to) => {
+    const entry = history.current[from].pop();
+    if (!entry) return;
+    history.current[to].push(make(entry));
+    showDepth();
+  }, [make]);
+  const undo = useCallback(() => step("undo", "redo"), [step]);
+  const redo = useCallback(() => step("redo", "undo"), [step]);
+
+  const withIds = (ids) => {
+    const wanted = new Set(ids);
+    return strokesRef.current.filter((stroke) => wanted.has(stroke.id));
   };
 
-  const addStroke = useCallback((stroke) => {
-    commit([...strokesRef.current, stroke]);
-    remember({ added: [stroke] });
-    submit({ type: "add", strokes: [stroke] });
-  }, [commit, submit]);
+  const addStroke = useCallback((stroke) => change([stroke], []), [change]);
 
   const eraseStrokes = useCallback((ids) => {
-    const doomed = new Set(ids);
-    const removed = strokesRef.current.filter((stroke) => doomed.has(stroke.id));
-    if (removed.length === 0) return;
-    commit(strokesRef.current.filter((stroke) => !doomed.has(stroke.id)));
-    const op = submit({ type: "remove", stroke_ids: removed.map((stroke) => stroke.id) });
-    remember({ removed, op });
-  }, [commit, submit]);
+    const removed = withIds(ids);
+    if (removed.length > 0) change([], removed);
+  }, [change]);
+
+  /** Move ink. The moved strokes are new ones, so that a late copy of an older change can't touch them. Returns their ids. */
+  const moveStrokes = useCallback((ids, dx, dy) => {
+    const removed = withIds(ids);
+    if (removed.length === 0) return [];
+    const to = (value) => Math.round(value * 100) / 100;
+    const added = removed.map((stroke) => ({
+      ...stroke, id: newStrokeId(), points: stroke.points.map((point) => ({ ...point, x: to(point.x + dx), y: to(point.y + dy) })),
+    }));
+    change(added, removed);
+    return added.map((stroke) => stroke.id);
+  }, [change]);
 
   const clear = useCallback(() => {
-    if (strokesRef.current.length === 0) return;
     eraseStrokes(strokesRef.current.map((stroke) => stroke.id)); // not ink added elsewhere that isn't shown here
     setRecognition(EMPTY);
   }, [eraseStrokes]);
-
-  const undo = useCallback(() => {
-    const entry = undoStack.current.pop();
-    setUndoDepth(undoStack.current.length);
-    if (!entry) return;
-    if (entry.added) {
-      const ids = new Set(entry.added.map((stroke) => stroke.id));
-      commit(strokesRef.current.filter((stroke) => !ids.has(stroke.id)));
-      submit({ type: "remove", stroke_ids: [...ids] });
-    } else {
-      commit(applyUnsent(strokesRef.current, [{ type: "add", strokes: entry.removed }])); // another device may have put some back
-      if (takeBack(localStorage, entry.op)) {
-        setWaiting(waiting.current.filter((change) => change.op !== entry.op));
-        return;
-      }
-      for (let i = 0; i < entry.removed.length; i += STROKES_PER_MESSAGE) {
-        submit({ type: "add", strokes: entry.removed.slice(i, i + STROKES_PER_MESSAGE) });
-      }
-    }
-  }, [commit, setWaiting, submit]);
 
   const recognizeNow = useCallback(async () => {
     if (send({ type: "recognize" })) return;
@@ -276,7 +310,7 @@ export function usePage(sessionId, pageId) {
 
   return {
     strokes, recognition, connected, engine, recognizing, error, onlyInTab, loaded,
-    canUndo: undoDepth > 0,
-    addStroke, eraseStrokes, clear, undo, recognizeNow, sendWaiting,
+    canUndo: depth.undo > 0, canRedo: depth.redo > 0,
+    addStroke, eraseStrokes, moveStrokes, clear, undo, redo, recognizeNow, sendWaiting,
   };
 }
