@@ -582,6 +582,7 @@ export default function WritePane({
         return;
       }
       if (scrolling && !event.isPrimary) {
+        if (pull.current) return; // the page waits for the finger that pulls it
         const [resting, second] = scrolling.fingers;
         const together = performance.now() - (scrolling.moving ? scrolling.at : scrolling.since) < SECOND_FINGER_MS;
         if (together && second) return; // a third finger
