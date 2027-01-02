@@ -40,7 +40,7 @@ say from a device that was offline, brings it back.
 | **Pen** | Writes maths. Each line is read on its own; fractions, limits and superscripts stay with their line. |
 | **Sketch** | Draws diagrams. They are kept as pictures and placed in the PDF in order, never read as maths. |
 | **Eraser** | Removes the strokes you touch. |
-| **Shapes** | A rough line, box or circle becomes a clean one. Anything else stays as drawn. Shapes are kept like sketches. |
+| **Shapes** | A rough line, box, circle, triangle or other shape with a few straight sides becomes a clean one. Curves and waves stay as drawn. Shapes are kept like sketches. |
 | **Fine**, **Medium**, **Bold** | Pen width. |
 | Colours | Black, blue, red, green, orange, or your own. |
 
@@ -50,10 +50,10 @@ The **⋯** menu has **Write with a finger**, **Original .png**, **Clear page**,
 ## Touch, Pencil and zoom
 
 Before you have used an Apple Pencil, one finger draws and two scroll. Once you
-have used one, fingers and palms no longer draw, and one finger scrolls. Turn on
-**Write with a finger** to draw with a finger again; two fingers then scroll. A
-touch while you are writing, or within half a second after, doesn't press
-buttons.
+have used one, fingers and palms no longer draw, and one finger scrolls. With
+**Lasso**, a finger or the Pencil on the selected ink drags it. Turn on **Write
+with a finger** to draw with a finger again; two fingers then scroll. A touch
+while you are writing, or within half a second after, doesn't press buttons.
 
 Pinch with two fingers to zoom in up to four times, or out to see the whole page.
 On a trackpad or mouse, pinch or hold Ctrl while scrolling. The **100%** button
